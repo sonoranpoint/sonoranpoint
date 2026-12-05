@@ -30,3 +30,15 @@ Ideas and planned work, newest requests at the bottom of each list. Move an item
 - Open questions: on phones (web app with notifications) or only at stations and on the dashboard? How do agents with no dashboard
   access sign in (badge number + PIN, a texted link)? Who can read closed chats, and for how long are they kept?
   Do departments map to contracts or need their own list?
+
+## Vehicle inspections (POI) on phones (requested 2026-12-05)
+- Pre-shift and post-shift inspection of a vehicle (tug, belt loader, GPU, cart) on a phone, with photos.
+- A checklist per vehicle type (tires, lights, brakes, fluids, damage...), each item OK / not OK, photo and note when not OK.
+- Starting it: scan the QR or barcode label on the vehicle with the phone camera (works on iPhone and Android), or tap its NFC tag
+  on Android.
+- Something marked not OK can take the vehicle out of service and alert the supervisor; the dashboard shows every inspection,
+  its photos, and vehicles not inspected this shift.
+- First piece of a phone web app (no app store; installs from the browser). Messaging would join it later.
+- Open questions: must a vehicle pass its pre-shift inspection before it can be checked out? Who writes the checklists (us or
+  the customer's managers)? Photos always, or only for problems? How do Agents sign in on a phone (badge # + PIN, a texted link)?
+  How long are photos kept?
