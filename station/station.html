@@ -230,6 +230,7 @@ html.kiosk .screen { border-radius: 0; }
 .mine ul.cols2 .chip { grid-row: auto; }
 
 /* confirmation after a visit */
+.veh-note { margin-top: .8cqw; padding: .8cqw 1.2cqw; border-radius: 1cqw; background: color-mix(in srgb, var(--warn) 22%, transparent); font-size: 1.9cqw; }
 .summary { flex: 1; display: grid; grid-template-rows: auto 1fr auto; padding: 2.4cqw 3.4cqw 1.6cqw; gap: 1.6cqw; min-height: 0; }
 .sum-head { display: flex; align-items: center; gap: 2cqw; }
 .sum-check { width: 7cqw; height: 7cqw; border-radius: 50%; background: var(--ok); color: #fff; display: grid; place-items: center; font-size: 4cqw; font-weight: 700; flex: none; }
@@ -660,7 +661,7 @@ function demoSeed() {
     id: "q" + c.sort + n, category_id: c.id, name: `${c.name} 0${n}`,
     nfc_uid: "04DE00" + String(c.sort).padStart(2, "0") + String(n).padStart(2, "0"),
     status: "available", mode: "category", hours: null, extended: null,
-    current_employee_id: null, checked_out_at: null, due_at: null, last_event_at: null }); });
+    current_employee_id: null, checked_out_at: null, due_at: null, last_event_at: null, vehicle: c.name === "Van Keys" }); });   // vans are inspected on phones
   // An item that only has a barcode (an existing asset tag): its tag ID is made from the barcode, as on the server.
   equipment.push({ id: "q71", category_id: "c5", name: "Headset 01", barcode: "PAS-10021", nfc_uid: barcodeUid("PAS-10021"),
     status: "available", mode: "category", hours: null, extended: null, current_employee_id: null, checked_out_at: null, due_at: null, last_event_at: null });
@@ -784,7 +785,7 @@ const demo = {
         equipment: demo.db.equipment.filter((q) => q.nfc_uid && q.status !== "retired").map((q) => ({
           id: q.id, nfc_uid: q.nfc_uid, barcode: q.barcode || null, name: q.name, category_id: q.category_id, status: q.status, contract_id: q.contract_id || null, loan_to: demo.loanOf(q.id)?.to || null,
           current_employee_id: q.current_employee_id, checked_out_at: q.checked_out_at, due_at: q.due_at,
-          extended_alert_hours: demo.extendedHours(q), problem: demo.openProblem(q.id) })) };
+          extended_alert_hours: demo.extendedHours(q), problem: demo.openProblem(q.id), vehicle: !!q.vehicle })) };
     },
     station_heartbeat({ p_device_key }) {
       const st = demo.station(p_device_key); if (!st) return { ok: false, error: "station_not_authorized" };
@@ -2066,6 +2067,13 @@ async function finishCheck(quiet) {
   S.summary.good = true; S.summary.at = Date.now(); S.screen = "summary"; beep("ok"); render();
 }
 function endSummary() { S.summary = null; if (S.screen === "summary") { S.screen = "idle"; render(); } }
+// Vehicles (migration 46): taking one out or bringing it back reminds them about the inspection on their phone.
+function vehicleNote(m) {
+  const veh = (r) => S.saved.cache?.equipment.find((q) => q.nfc_uid === r.uid)?.vehicle;
+  const out = m.outs.filter(veh).map((r) => r.item), back = m.ins.filter(veh).map((r) => r.item);
+  if (!out.length && !back.length) return "";
+  return `<p class="veh-note">${out.length ? `${esc(out.join(", "))}: do the <b>pre-shift inspection</b> on your phone if it hasn't been done.` : ""}${out.length && back.length ? "<br>" : ""}${back.length ? `${esc(back.join(", "))}: do the <b>post-shift inspection</b> on your phone.` : ""}</p>`;
+}
 function renderSummary(el) {
   const m = S.summary; const first = m.emp.name.split(" ")[0];
   const li = (r, sub, hl) => `<li><b>${esc(r.item)}</b>${sub ? `<span class="${hl ? "hl" : ""}">${esc(sub)}</span>` : ""}</li>`;
@@ -2084,6 +2092,7 @@ function renderSummary(el) {
         ${col("reported", "Problems reported", rep, (r) => li(r, r.ok ? r.label + (r.offline ? " · sends when back online" : "") : "Didn't send. Tell a supervisor.", true))}
         ${col("refused", "Not done", m.refused, (r) => li(r, r.detail, true))}
       </div>
+      ${vehicleNote(m)}
       <div class="sum-foot"><span>You have ${m.have || "no"} item${m.have === 1 ? "" : "s"} checked out</span>
         <div class="timer" aria-hidden="true"><i id="sumBar" style="width:${(left / SUMMARY_MS) * 100}%"></i></div>
         <button class="done" id="sumOk">OK</button></div>

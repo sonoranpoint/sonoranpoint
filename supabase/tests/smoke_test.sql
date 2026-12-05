@@ -1933,6 +1933,86 @@ reset role;
 select set_config('request.headers', '', false) \g /dev/null
 delete from private.terms_acceptances; delete from private.terms_versions;
 
+\echo '--- Vehicle inspections on phones (migration 46)'
+reset role;
+insert into checklists (org_id, contract_id, name, items) values ('00000000-0000-0000-0000-00000000d3e0', :'dbw', 'Lav truck 46',
+  '[{"id":"tires","text":"Tires"},{"id":"lights","text":"Lights"},{"id":"hose","text":"Hose and valves"}]') returning id as ck46 \gset
+insert into equipment (org_id, name, contract_id, checklist_id, barcode) values ('00000000-0000-0000-0000-00000000d3e0', 'Lav truck 46', :'dbw', :'ck46', 'LAV46')
+  returning id as lav46 \gset
+insert into employees (org_id, first_name, last_name, employee_number, contract_id) values
+  ('00000000-0000-0000-0000-00000000d3e0', 'Phone', 'Fortysix', 'E4601', :'dbw'), ('00000000-0000-0000-0000-00000000d3e0', 'Other', 'Fortysix', 'E4602', :'ubw');
+select id as m46 from employees where employee_number = 'E4601' \gset
+select id as o46 from employees where employee_number = 'E4602' \gset
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-0000-0000-000000000001', false) \g /dev/null
+select pg_temp.ok((set_mobile_pin(:'m46', '4646')->>'ok')::boolean and (set_mobile_pin(:'o46', '1212')->>'ok')::boolean, 'a supervisor sets phone PINs');
+select pg_temp.ok(set_mobile_pin(:'m46', '12')->>'error' = 'pin_needed', 'PINs are 4 to 8 digits');
+set role anon;
+select pg_temp.ok(mobile_sign_in('demo', 'E4601', '0000')->>'error' = 'wrong_pin' and mobile_sign_in('demo', 'NOPE', '4646')->>'error' = 'wrong_pin',
+                  'a wrong PIN and an unknown number get the same answer');
+select mobile_sign_in('Demo', 'E4601', '4646') as si \gset
+select pg_temp.ok((:'si'::jsonb->>'ok')::boolean and length(:'si'::jsonb->>'token') = 64, 'employee # + PIN signs in to the phone app');
+select :'si'::jsonb->>'token' as tok \gset
+select mobile_home(:'tok') as home \gset
+select pg_temp.ok((select count(*) from jsonb_array_elements(:'home'::jsonb->'vehicles') v where v->>'name' = 'Lav truck 46' and jsonb_array_length(v->'checklist'->'items') = 3) = 1,
+                  'their vehicles come with the checklist');
+select pg_temp.ok(mobile_home('nope')->>'error' = 'signed_out', 'a made-up token gets nothing');
+select mobile_upload_photo(:'tok', encode('fake jpeg bytes'::bytea, 'base64'), 'image/jpeg') as ph \gset
+select :'ph'::jsonb->>'id' as ph46 \gset
+select pg_temp.ok((:'ph'::jsonb->>'ok')::boolean, 'a photo uploads from the phone');
+select pg_temp.ok(mobile_upload_photo(:'tok', 'aGk=', 'application/pdf')->>'error' = 'not_a_photo', 'only photos');
+select pg_temp.ok(mobile_submit_inspection(:'tok', :'lav46', 'pre', '[{"item":"tires","ok":true}]')->>'error' = 'unanswered', 'every item needs an answer');
+select pg_temp.ok(mobile_submit_inspection(:'tok', :'lav46', 'pre', '[{"item":"tires","ok":true},{"item":"lights","ok":true},{"item":"hose","ok":false,"note":"Drips"}]')->>'error' = 'photo_needed',
+                  'a problem needs a photo');
+select pg_temp.ok(mobile_submit_inspection(:'tok', :'lav46', 'pre', ('[{"item":"tires","ok":true},{"item":"lights","ok":true},{"item":"hose","ok":false,"photos":["' || :'ph46' || '"]}]')::jsonb)->>'error' = 'note_needed',
+                  'and a note');
+select mobile_submit_inspection(:'tok', :'lav46', 'pre',
+  ('[{"item":"tires","ok":true},{"item":"lights","ok":true},{"item":"hose","ok":false,"note":"Valve drips","photos":["' || :'ph46' || '"]}]')::jsonb, true, :'ph46', 'Tagged OOS') as ins \gset
+select pg_temp.ok((:'ins'::jsonb->>'problems')::int = 1, 'pre-shift saved with one problem');
+reset role;
+select pg_temp.ok((select status::text from equipment where id = :'lav46') = 'maintenance'
+                  and exists (select 1 from equipment_problems where equipment_id = :'lav46' and reason = 'Pre-shift: Hose and valves' and notes = 'Valve drips'
+                              and photos = array[:'ph46'::uuid] and cleared_at is null), 'the problem is open with its photo, and the truck is out of service');
+-- Someone else's photo can't be attached.
+set role anon;
+select mobile_sign_in('demo', 'E4602', '1212') as si2 \gset
+select pg_temp.ok(mobile_report_problem(:'si2'::jsonb->>'token', :'lav46', null, 'Flat', null, array[:'ph46'::uuid])->>'error' in ('bad_photo', 'unknown_vehicle'),
+                  'nobody attaches a photo that isn''t theirs (or reaches a vehicle outside their contract)');
+select pg_temp.ok((mobile_report_problem(:'tok', :'lav46', null, 'Mirror cracked', 'Hit by a cart', '{}', false)->>'ok')::boolean, 'report a problem any time');
+select pg_temp.ok((select (v->'flags') ? 'out_of_service' and (v->'flags') ? 'open_problems' and (v->>'pre_today')::boolean
+                   from jsonb_array_elements(mobile_home(:'tok')->'vehicles') v where v->>'name' = 'Lav truck 46'), 'the phone shows it flagged, with today''s pre-shift');
+select pg_temp.ok((mobile_change_pin(:'tok', '4646', '5757')->>'ok')::boolean and mobile_change_pin(:'tok', '0000', '1111')->>'error' = 'wrong_pin', 'change your own PIN');
+select pg_temp.ok((mobile_sign_out(:'tok')->>'ok')::boolean and mobile_home(:'tok')->>'error' = 'signed_out', 'sign out ends the session');
+select mobile_sign_in('demo', 'E4601', '1') \g /dev/null
+select mobile_sign_in('demo', 'E4601', '2') \g /dev/null
+select mobile_sign_in('demo', 'E4601', '3') \g /dev/null
+select mobile_sign_in('demo', 'E4601', '4') \g /dev/null
+select pg_temp.ok(mobile_sign_in('demo', 'E4601', '5')->>'error' = 'pin_locked' and mobile_sign_in('demo', 'E4601', '5757')->>'error' = 'pin_locked', 'five wrong PINs lock it for 15 minutes');
+-- Dashboard side
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-0000-0000-000000000001', false) \g /dev/null
+select pg_temp.ok((get_photo(:'ph46')->>'ok')::boolean and decode(get_photo(:'ph46')->>'data', 'base64') = 'fake jpeg bytes'::bytea, 'the dashboard shows the photo');
+select pg_temp.ok((select count(*) from inspections where equipment_id = :'lav46') = 1 and (vehicle_states('00000000-0000-0000-0000-00000000d3e0')->:'lav46'->'flags') ? 'out_of_service',
+                  'inspections and vehicle flags on the dashboard');
+select pg_temp.ok(:'m46'::uuid in (select mobile_pin_holders('00000000-0000-0000-0000-00000000d3e0')), 'it knows who has a phone PIN');
+reset role;
+insert into auth.users (id, email) values ('46460000-0000-0000-0000-000000000046', 'ubw46@example.com');
+insert into org_members (org_id, user_id, role) values ('00000000-0000-0000-0000-00000000d3e0', '46460000-0000-0000-0000-000000000046', 'admin');
+insert into member_contracts (org_id, user_id, contract_id) values ('00000000-0000-0000-0000-00000000d3e0', '46460000-0000-0000-0000-000000000046', :'ubw');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '46460000-0000-0000-0000-000000000046', false) \g /dev/null
+select pg_temp.ok(pg_temp.raises($$select get_photo('$$ || :'ph46' || $$')$$) and (select count(*) from inspections where equipment_id = :'lav46') = 0,
+                  'United BW doesn''t see Delta BW''s inspections or photos');
+reset role;
+update private.photos set created_at = now() - interval '91 days' where id = :'ph46';
+select private.purge_photos() as purged \gset
+select pg_temp.ok(:purged >= 1 and not exists (select 1 from private.photos where id = :'ph46') and exists (select 1 from inspections where equipment_id = :'lav46'),
+                  'photos go after 90 days; the inspection stays');
+delete from org_members where user_id = '46460000-0000-0000-0000-000000000046';
+delete from equipment where id = :'lav46';
+delete from checklists where id = :'ck46';
+delete from employees where employee_number in ('E4601', 'E4602');
+
 \echo '--- Deleting a company removes all its data'
 delete from organizations where slug = 'demo';
 select pg_temp.ok((select count(*) from equipment) = 0 and (select count(*) from transactions) = 0, 'company delete cascades cleanly');

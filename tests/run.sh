@@ -27,9 +27,10 @@ if [[ $what == all || $what == ui || $what == live ]]; then (cd tests/ui && [ -d
 if [[ $what == all || $what == ui ]]; then
   echo "== screens (demo data)"
   run console.js platform/console.html
-  for f in dashboard1.js dashboard2.js dashboard3.js dashboard4.js dashboard5.js dashboard6.js dashboard7.js dashboard8.js; do run $f dashboard/dashboard.html; done
+  for f in dashboard1.js dashboard2.js dashboard3.js dashboard4.js dashboard5.js dashboard6.js dashboard7.js dashboard8.js dashboard9.js; do run $f dashboard/dashboard.html; done
   for i in 1 2 3 4 5 6 7 8 9 10 11; do run station$i.js station/station.html; done
   run site.js site/index.html
+  run mobile1.js mobile/mobile.html
   echo "== station updater (Pi)"
   python3 station/pi/test_station_updater.py | grep -E "^(FAIL|ALL)" || { echo "FAIL station updater"; exit 1; }
 fi
@@ -40,5 +41,6 @@ if [[ $what == all || $what == live ]] && [[ -x ${POSTGREST_BIN:-.tools/postgres
   run console_live.js platform/console.html
   run dashboard_live.js dashboard/dashboard.html
   run station_live.js station/station.html
+  run mobile_live.js mobile/mobile.html
 fi
 echo "done"

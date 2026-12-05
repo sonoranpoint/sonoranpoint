@@ -312,6 +312,28 @@ const ORG = "00000000-0000-0000-0000-00000000d3e0";
   check(await K.until(() => /Recent activity/.test(K.text())), "second user signs in");
   check(await K.until(() => K.E("DB.equipment.length") > 0) && !K.E("DB.equipment.some(q => q.name === 'Radio 02')") && K.E("DB.me.contracts.length") === 1,
         "signed in, Kelly doesn't get United BW's gear at all (the database leaves it out)");
+  // Vehicles (migration 46): a checklist saved from the dashboard, a phone PIN, and an inspection with its photo.
+  P.go("vehicles"); await P.until(() => P.doc.querySelector('[data-open="checklistForm:"]'));
+  P.click('[data-open="checklistForm:"]'); await P.until(() => P.doc.querySelector('[data-form="checklist:"]'));
+  P.set('[data-form="checklist:"] [name=name]', "Lav truck POI"); P.set('[data-form="checklist:"] [name=items]', "Tires\nLights\nHoses and valves");
+  const firstVeh = P.doc.querySelector('[data-form="checklist:"] [name=vehicles]'); firstVeh.checked = true; const vehId = firstVeh.value;
+  P.submit('[data-form="checklist:"]');
+  check(await P.until(() => one(`select jsonb_array_length(items) || ' ' || (select count(*) from equipment e where e.checklist_id = c.id) from checklists c where org_id='${ORG}' and name='Lav truck POI'`) === "3 1"),
+        "a checklist saves, with the vehicle that uses it", P.text().slice(0, 300) + " | " + one(`select name, items from checklists`) + " ERR " + P.errors.join(";") + " TOAST " + P.E("S.toast") + " VEH " + vehId);
+  await P.settled();
+  const realVeh = one(`select id from equipment where checklist_id is not null and org_id='${ORG}'`);
+  P.E(`openDrawer('empForm', '${rosa}')`); await P.until(() => P.doc.querySelector('[data-form^="emp:"] [name=mpin]'));
+  P.set('[data-form^="emp:"] [name=mpin]', "2580"); P.submit('[data-form^="emp:"]');
+  check(await P.until(() => one(`select count(*) from private.mobile_pins where employee_id='${rosa}'`) === "1"), "a phone PIN set on the employee page is saved");
+  await P.settled();
+  const ph = one(`insert into private.photos (org_id, employee_id, mime, data) values ('${ORG}', '${rosa}', 'image/png', decode('iVBORw0KGgo=', 'base64')) returning id`);
+  const ins = one(`insert into inspections (org_id, equipment_id, kind, employee_id, employee_name, checklist_name, results, problems)
+    values ('${ORG}', '${realVeh}', 'pre', '${rosa}', 'Rosa Diaz', 'Lav truck POI', '[{"item":"x","text":"Hoses and valves","ok":false,"note":"Drips","photos":["${ph}"]}]', 1) returning id`);
+  await P.E("live.reload()"); await P.settled();
+  check(await P.until(() => P.doc.querySelectorAll(".vcard").length === 1 && /1 problem/.test(P.text())), "the inspection shows on the Vehicles page");
+  P.E(`openDrawer('inspection', '${ins}')`);
+  check(await P.until(() => P.doc.querySelector('.drawer img[data-photo]')?.src.startsWith("data:image/png;base64,")), "and its photo loads from the database");
+  P.click('[data-act="close"]');
   // Terms of Service (migration 45): once a version is published, the Admin agrees before carrying on.
   one(`insert into private.terms_versions (version, must_accept, notes) values ('1.0', true, 'First version')`);
   await P.E("live.reload()"); await P.settled();

@@ -18,6 +18,7 @@ See README.md for the full product description.
   `private.contact_requests` and emailed to every operator with reply-to = sender. The try station clears its own storage on every visit.
   `site/security/` explains how data is protected (keep it true when security changes); `/.well-known/security.txt` (expires 2027-11-11).
 - `deploy/build.py` — builds `deploy/dist/{app,console,station,site}`; `deploy/email-templates/` — Supabase auth emails
+- `mobile/mobile.html` — the phone app (vehicle inspections), app.sonoranpoint.com/m/ (demo built in; `?demo`, file://, `SP_DEMO`)
 - `tests/run.sh` — runs everything; `tests/ui/` — jsdom screen tests
 - `ROADMAP.md` — the to-do list (planned modules and open questions)
 
@@ -25,7 +26,7 @@ See README.md for the full product description.
 - Push to `main` → GitHub Actions runs `tests/run.sh db`, `ui` and `live` (PostgREST downloaded in CI), then deploys app + console to Cloudflare Pages
   (projects `sonoranpoint-app`, `sonoranpoint-console`, `sonoranpoint-site`).
 - Database changes are NOT automatic. Add a new migration file (never edit one already run on the live
-  project), then tell Dez to run it in the Supabase SQL editor. Migrations 1–43 have been run, 44 and 45 not yet (checked 2026-11-14;
+  project), then tell Dez to run it in the Supabase SQL editor. Migrations 1–43 have been run, 44, 45 and 46 not yet (checked 2026-12-05;
   ask if unsure). Alert emails are live (Resend key in Vault, first send
   confirmed 2026-10-20).
 - Station changes reach the Pis by themselves: every deploy publishes `app.sonoranpoint.com/station-release/latest.json` + a zip
@@ -115,6 +116,19 @@ See README.md for the full product description.
   tick and agree (`api.acceptTerms`); others carry on. Console: `termsPanel` (Team), `custTerms(c)` on the customer page (`c.legal`;
   `c.terms` is terminology). Pages: `site/terms/`, `site/privacy/` are DRAFTS (noindex, yellow [placeholders], draft note, not in
   footer/sitemap) until Dez has them reviewed; then remove the note and placeholders, link them in footers + sitemap, publish 1.0.
+- Vehicle inspections (migration 46): a vehicle = equipment with `checklist_id` (`public.checklists`, items jsonb [{id, text}], RLS
+  equipment box; `grant update (checklist_id)`). Phone app `mobile/mobile.html` signs in with employee # + phone PIN
+  (`private.mobile_pins`, set by `set_mobile_pin` on the dashboard employee form, People box; `mobile_sign_in(slug, number, pin)` ->
+  token in `private.mobile_sessions`, 14 h; 5 wrong = 15 min lock; wrong/unknown/no PIN all answer `wrong_pin`). anon RPCs check the token:
+  `mobile_home`, `mobile_upload_photo` (base64, 3 MB, 120/h, `private.photos` bytea), `mobile_submit_inspection` (every item answered;
+  not OK needs note + photo; each not-OK item becomes an `equipment_problems` row "Pre-shift: <item>" with `photos`; optional out of service =
+  status maintenance + `oos_tag_photo`), `mobile_report_problem`, `mobile_change_pin`, `mobile_sign_out`. Only your own photo ids attach
+  (`private.own_photos`). Dashboard: `get_photo` (only if attached to something you can see), `vehicle_states(org)`, `mobile_pin_holders`.
+  Flags (`private.vehicle_state`, mirrored by dashboard `vehicleState`): out_of_service, open_problems, out_without_pre (checked out, no
+  pre-shift since 2 h before checkout), returned_without_post, post_overdue (pre > 12 h old, no post). Photos deleted after 90 days
+  (`private.purge_photos`, pg_cron daily 03:17). Dashboard: Vehicles page (`vVehicles`, `dInspection`, `dChecklistForm`, `dPhoto`,
+  `printVehicleQr` with `phoneLink(v)` = /m/?c=slug&v=id), overview attention items, `photoThumbs`/`hydratePhotos`, employee "Phone PIN".
+  Station: sync cache `vehicle`; summary `vehicleNote` reminds pre/post-shift. Build copies it to dist/app/m (+ manifest).
 - Migration 44: shift names are unique per contract (`shifts_name` index on org, coalesce(contract), name), not per company.
 - Dashboard: `PERMS`, `ROLE_PERMS`, `has(perm)`, `roleLabel`, `roleOptions` ("role:<id>" values), Team page "Your roles" (`vRoles`).
   Console team panel lists the customer's roles in its role picker (`roleName`, `splitRole`).

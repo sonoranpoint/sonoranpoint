@@ -346,6 +346,19 @@ label.btn { cursor: pointer; } label.btn.disabled { opacity: .55; cursor: defaul
 .qr-lab .txt { display: flex; flex-direction: column; gap: .02in; min-width: 0; } .qr-lab .txt > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slot.big { padding: .16in .2in; } .slot.big .lab b { font-size: 14pt; } .slot.big .lab span { font-size: 10pt; } .slot.big .lab .code { font-size: 11pt; }
 #printRoot { display: none; }
+.pthumbs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.pthumb { padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; width: 64px; height: 64px; background: var(--surface-2); cursor: zoom-in; }
+.pthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pgone { font-size: 12.5px; color: var(--muted); }
+.vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.vcard { text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; font: inherit; color: inherit; }
+.vcard.on { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand-soft); }
+.vcard h3 { margin: 0; font-size: 16px; }
+.vtoday { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 13px; }
+.vtoday span { background: var(--surface-2); border-radius: 8px; padding: 6px 8px; } .vtoday b { display: block; color: var(--muted); font-size: 12px; }
+.ires .r { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.qrlabel { break-inside: avoid; display: inline-flex; flex-direction: column; align-items: center; gap: 6px; border: 1px dashed #999; padding: 14px; margin: 8px; width: 2.8in; text-align: center; font-family: sans-serif; color: #000; }
+.qrlabel svg { width: 2in; height: 2in; } .qrlabel b { font-size: 16pt; } .qrlabel small { font-size: 9pt; }
 @media print {
   body.printing-labels > *:not(#printRoot) { display: none !important; }
   body.printing-labels { background: #fff !important; margin: 0; }
@@ -694,7 +707,7 @@ function buildDemo() {
   const now = Date.now();
   const tz = "America/Phoenix";
   const DEMO_MAIL = window.SP_DEMO ? "northwind.example" : "demoair.example";
-  const org = { name: window.SP_DEMO ? "Northwind Logistics" : "Demo Air Services", logo_url: "", logo_dark_url: null, primary: "#1F4E79", accent: "#F2A900", timezone: tz, extended_hours: 9,
+  const org = { slug: window.SP_DEMO ? "northwind" : "demo", name: window.SP_DEMO ? "Northwind Logistics" : "Demo Air Services", logo_url: "", logo_dark_url: null, primary: "#1F4E79", accent: "#F2A900", timezone: tz, extended_hours: 9,
     settings: { allow_return_by_other: true, allow_checkout_while_held: false },
     terminology: { equipment: "Equipment", employee: "Employee", ...(window.SP_DEMO ? { contract: "Department", contract_plural: "Departments" } : {}) }, modules: ["shifts"] };
   const categories = [
@@ -825,6 +838,8 @@ function buildDemo() {
     { id: "p2", eq: byName("Radio 06").id, reason_id: "r2", reason: "Not charging", blocks: false, notes: null, at: now - 50 * MIN, by: "Priya Shah", place: "Equipment Room 01" },
     { id: "p3", eq: byName("Vacuum 02").id, reason_id: "r3", reason: "Missing part", blocks: false, notes: "No hose attachment", at: now - 2 * 86400000, by: "Sam Patel", place: "Bag Room",
       cleared_at: now - 30 * HOUR, cleared_by: "Dana Brooks", clear_notes: "Found it in the van" },
+    { id: "p4", eq: "v2", reason_id: null, reason: "Pre-shift: Hoses, valves and caps: no leaks", blocks: false, notes: "Drain valve drips when closed", at: new Date(now).setHours(0, 0, 0, 0) - 20 * HOUR,
+      by: "Omar Haddad", place: "Phone", photos: ["demo-ph1"], oos_tag: "demo-ph2" },
   ];
   // Battery 05's report lands just before its latest checkout, so the demo always shows a flagged checkout.
   { const lastOut = txns.filter((t) => t.eq === problems[0].eq && t.action === "checkout").reduce((m, t) => Math.max(m, t.at), 0);
@@ -838,6 +853,26 @@ function buildDemo() {
     .map(([id, parent, name, share = false, move = false], i) => ({ id, parent, name, share, move, sort: i }));
   employees.forEach((e, i) => { if (e.role === "employee") e.contract = ["dbw", "ubw", "daw"][i % 3]; });
   equipment.forEach((q) => { q.contract = { c1: "dbw", c2: "dbw", c3: "ubw", c4: "ubw", c5: "daw", c6: "uaw" }[q.cat] || null; });
+  // Vehicles (migration 46): equipment with an inspection checklist, inspected from the phone app.
+  const nw = !!window.SP_DEMO, ckItems = (l) => l.map(([id, text]) => ({ id, text }));
+  const checklists = [
+    { id: "ck1", name: nw ? "Box truck daily check" : "Lav truck POI", contract: "dbw", items: ckItems([["tires", "Tires and wheels: no damage, enough air"], ["lights", "Lights, beacon and horn work"],
+      ["brakes", "Brakes and parking brake"], ["hose", "Hoses, valves and caps: no leaks"], ["tank", "Waste tank and blue-water tank secure"], ["body", "Body, mirrors and glass: no new damage"]]) },
+    { id: "ck2", name: nw ? "Van daily check" : "Van POI", contract: "dbw", items: ckItems([["tires", "Tires and wheels"], ["lights", "Lights and indicators"], ["brakes", "Brakes"],
+      ["fuel", "Fuel at least a quarter tank"], ["body", "Body and glass: no new damage"]]) }];
+  categories.push({ id: "c7", name: nw ? "Trucks" : "Vehicles", rule: "none", hours: null, extended: null, sort: 7 });
+  [[nw ? "Box truck 1" : "Lav truck 1", "ck1"], [nw ? "Box truck 2" : "Lav truck 2", "ck1"], ["Van", "ck2"]].forEach(([name, ck], i) => equipment.push({ id: "v" + (i + 1), cat: "c7", name,
+    tag: "04DE0007" + String(i + 1).padStart(2, "0"), asset: "VEH-" + (i + 1), notes: null, status: "available", mode: "category", hours: null, extended: null, holder: null, out_at: null,
+    due_at: null, contract: "dbw", checklist: ck }));
+  const day0 = new Date(now).setHours(0, 0, 0, 0), insp = [];
+  const okAll = (ck) => checklists.find((c) => c.id === ck).items.map((it) => ({ item: it.id, text: it.text, ok: true, note: null, photos: [] }));
+  const I = (eq, kind, at, by, extra = {}) => insp.push({ id: "in" + (insp.length + 1), eq, kind, at, by, checklist: equipment.find((q) => q.id === eq).checklist === "ck1" ? checklists[0].name : checklists[1].name,
+    results: okAll(equipment.find((q) => q.id === eq).checklist), problems: 0, oos: false, oos_tag: null, notes: null, ...extra });
+  I("v1", "pre", day0 - 18 * HOUR, "Marcus Bell"); I("v1", "post", day0 - 9.5 * HOUR, "Marcus Bell");
+  I("v1", "pre", Math.max(day0 + 4.6 * HOUR, now - 6 * HOUR), "Priya Shah");
+  { const r = okAll("ck1"); const h = r.find((x) => x.item === "hose"); Object.assign(h, { ok: false, note: "Drain valve drips when closed", photos: ["demo-ph1"] });
+    I("v2", "pre", day0 - 20 * HOUR, "Omar Haddad", { results: r, problems: 1, oos: true, oos_tag: "demo-ph2", notes: "Tagged out with Delta OOS tag" }); }
+  equipment.find((q) => q.id === "v2").status = "maintenance";
   stations[0].contract = "dbw"; stations[1].contract = "ubw";
   members.find((m) => m.id === "u3").contracts = ["dbw"];
   employees.forEach((e) => { const m = members.find((x) => x.name === e.name); if (m) e.user = m.id; });   // Dana's badge and dashboard account are the same person
@@ -860,6 +895,7 @@ function buildDemo() {
     { station: "st2", at: now - 6 * 86400000, kind: "moved_contract", details: window.SP_DEMO ? { from: "Shipping", to: "Maintenance" } : { from: "Delta BW", to: "United BW" }, by: "Morgan Reyes" },
   ];
   return { now, org, categories, equipment, employees, shifts, stations, txns, alerts, audit, reportAcks, occs, members, invites, reasons, problems, emailPrefs, contracts, loans, stationEvents, outages, departments,
+    checklists, inspections: insp, mobilePins: ["e3", "e5"],
            roles: [{ id: "rl", name: "Ramp lead", perms: ["people", "status", "equipment"], contract_id: null, contract: null }],
            me: { id: "u1", name: "Morgan Reyes", role: "owner", email: "morgan.reyes@" + DEMO_MAIL } };
 }
@@ -931,6 +967,40 @@ const posText = (p) => p.dept && deptName(p.dept) ? `${p.title} – ${deptName(p
 // Next to their role, a position with the same title just names the department: Supervisor · Sky Club, Janitorial.
 const posShort = (e) => (e.positions || []).map((p) => p.dept && deptName(p.dept) && p.title.toLowerCase() === accessLabel(accessOf(e)).toLowerCase() ? deptName(p.dept) : posText(p));
 const POS_TITLES = ["Lead", "Supervisor", "Manager", "Duty manager", "Trainer"];
+// Vehicles (migration 46): equipment with an inspection checklist. Flags follow private.vehicle_state on the server.
+const VFLAG = { out_of_service: ["bad", "Out of service"], open_problems: ["warn", "Open problem"], out_without_pre: ["bad", "Out without a pre-shift"],
+  returned_without_post: ["warn", "Returned without a post-shift"], post_overdue: ["warn", "Post-shift not done"] };
+const checklistOf = (id) => (DB.checklists || []).find((c) => c.id === id);
+function vehicleState(q) {
+  if (LIVE && DB.vstates?.[q.id] && !DB.vstatesStale) { const v = DB.vstates[q.id]; return { ...v, pre: v.pre && { ...v.pre, at: Date.parse(v.pre.at) }, post: v.post && { ...v.post, at: Date.parse(v.post.at) } }; }
+  const mine = (DB.inspections || []).filter((i) => i.eq === q.id), last = (k) => mine.filter((i) => i.kind === k).sort((a, b) => b.at - a.at)[0];
+  const pre = last("pre"), post = last("post"), day0 = zoned(localDay(Date.now(), tz()), "00:00", tz());
+  const outs = (DB.txns || []).filter((t) => t.eq === q.id), lastOut = Math.max(0, ...outs.filter((t) => t.action === "checkout").map((t) => t.at)), lastIn = Math.max(0, ...outs.filter((t) => t.action === "checkin").map((t) => t.at));
+  const flags = [];
+  if (q.status === "maintenance") flags.push("out_of_service");
+  if ((DB.problems || []).some((p) => p.eq === q.id && !p.cleared_at)) flags.push("open_problems");
+  if (q.holder && !(pre && pre.at >= (q.out_at || lastOut) - 2 * HOUR)) flags.push("out_without_pre");
+  if (!q.holder && lastIn >= day0 && !(post && post.at >= lastOut)) flags.push("returned_without_post");
+  if (pre && pre.at < Date.now() - 12 * HOUR && pre.at >= Date.now() - 36 * HOUR && !(post && post.at > pre.at)) flags.push("post_overdue");
+  const j = (i) => i && { at: i.at, by: i.by, problems: i.problems };
+  return { pre: j(pre), post: j(post), pre_today: !!(pre && pre.at >= day0), post_today: !!(post && post.at >= day0), flags };
+}
+const vehicles = () => api.equipment().filter((q) => q.checklist && q.status !== "retired").map((q) => ({ ...q, state: vehicleState(q) }));
+const vflags = (st) => st.flags.map((f) => `<span class="chip ${VFLAG[f]?.[0] || "warn"}">${esc(VFLAG[f]?.[1] || f)}</span>`).join(" ");
+const phoneLink = (v) => `${location.origin.includes("localhost") || !LIVE ? "https://app.sonoranpoint.com" : location.origin}/m/?c=${encodeURIComponent(DB.org.slug || "")}${v ? `&v=${encodeURIComponent(v)}` : ""}`;
+// Photos (problems and inspections) load when they come on screen; they're kept 90 days.
+const PHOTO_CACHE = {};
+function photoThumbs(ids, label = "Photo") {
+  return (ids || []).filter(Boolean).length ? `<span class="pthumbs">${ids.filter(Boolean).map((id, i) => `<button type="button" class="pthumb" data-open="photo:${esc(id)}" aria-label="${esc(label)} ${i + 1}"><img data-photo="${esc(id)}" alt=""></button>`).join("")}</span>` : "";
+}
+async function hydratePhotos() {
+  for (const img of document.querySelectorAll("img[data-photo]:not([data-done])")) {
+    const id = img.dataset.photo; img.dataset.done = "1";
+    if (!(id in PHOTO_CACHE)) PHOTO_CACHE[id] = api.photo(id);
+    const url = await PHOTO_CACHE[id];
+    if (url) img.src = url; else { img.replaceWith(Object.assign(document.createElement("span"), { className: "pgone", textContent: "Photo removed (kept 90 days)" })); }
+  }
+}
 
 /* =====================================================================
    API — the only way screens read or change data
@@ -1144,7 +1214,7 @@ const api = {
     if (asset && DB.equipment.some((q) => q.asset === asset && q.id !== id)) return { ok: false, error: "That asset tag is already used." };
     if (id) { Object.assign(eqOf(id), { name, cat: d.cat, tag: tag || null, barcode: code, asset: asset || null, notes: d.notes || null, ...("contract" in d ? { contract: d.contract || null } : {}) }); return { ok: true, id }; }
     const nid = "q" + Date.now();
-    DB.equipment.push({ id: nid, cat: d.cat, name, tag: tag || null, barcode: code, asset: asset || null, notes: d.notes || null, contract: d.contract || null, status: "available", mode: "category", hours: null, extended: null, holder: null, out_at: null, due_at: null });
+    DB.equipment.push({ id: nid, cat: d.cat, name, tag: tag || null, barcode: code, asset: asset || null, notes: d.notes || null, contract: d.contract || null, status: "available", mode: "category", hours: null, extended: null, holder: null, out_at: null, due_at: null, checklist: null });
     DB.audit.push({ at: Date.now(), actor: DB.me.name, text: `added equipment ${name}` });
     return { ok: true, id: nid };
   },
@@ -1306,6 +1376,42 @@ const api = {
     }
     return { ok: true };
   },
+  /* inspections table (migration 46), newest first */
+  inspections() { return (DB.inspections || []).map((i) => ({ ...i, equipment: eqOf(i.eq)?.name || "Removed vehicle" })).sort((a, b) => b.at - a.at); },
+  checklists() { return (DB.checklists || []).map((c) => ({ ...c, vehicles: DB.equipment.filter((q) => q.checklist === c.id).map((q) => q.id) })); },
+  /* checklists insert / update + equipment.checklist_id for the vehicles that use it */
+  saveChecklist(id, d) {
+    if (!has("equipment")) return { ok: false, error: "Ask a manager or admin to change checklists." };
+    const name = (d.name || "").trim(), lines = (d.items || "").split("\n").map((x) => x.trim()).filter(Boolean);
+    if (!name || name.length > 60) return { ok: false, error: "Give it a name (up to 60 characters)." };
+    if (!lines.length) return { ok: false, error: "Add at least one thing to check, one per line." };
+    if (lines.length > 80 || lines.some((x) => x.length > 200)) return { ok: false, error: "Up to 80 items of up to 200 characters each." };
+    const c0 = id ? checklistOf(id) : null, used = new Set();
+    // Keep each item's id when its text stays, so past inspections still line up.
+    const items = lines.map((text) => { const old = c0?.items.find((it) => it.text === text && !used.has(it.id)); const iid = old?.id || "i" + Math.random().toString(36).slice(2, 8); used.add(iid); return { id: iid, text }; });
+    let cid = id;
+    if (c0) Object.assign(c0, { name, items }); else { cid = "ck" + Date.now(); (DB.checklists ||= []).push({ id: cid, name, items, contract: myDefaultContract() || null }); }
+    const pick = new Set(d.vehicles || []);
+    DB.equipment.forEach((q) => { if (pick.has(q.id)) q.checklist = cid; else if (q.checklist === cid) q.checklist = null; });
+    return { ok: true, id: cid };
+  },
+  deleteChecklist(id) {
+    if (!has("equipment")) return { ok: false, error: "Ask a manager or admin to change checklists." };
+    DB.checklists = (DB.checklists || []).filter((c) => c.id !== id); DB.equipment.forEach((q) => { if (q.checklist === id) q.checklist = null; }); return { ok: true };
+  },
+  /* rpc get_photo: a data URL, or null once it's gone (90 days) */
+  async photo(id) {
+    if (!String(id).startsWith("demo-ph")) return null;
+    const tag = id === "demo-ph2", fill = tag ? "#c0331f" : "#5a6a84", text = tag ? "OUT OF SERVICE" : "Photo";
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120"><rect width="160" height="120" fill="${tag ? "#fde8e4" : "#dee5ef"}"/><text x="80" y="66" font-family="sans-serif" font-size="${tag ? 14 : 18}" font-weight="700" text-anchor="middle" fill="${fill}">${text}</text></svg>`);
+  },
+  /* rpc set_mobile_pin (migration 46): the PIN someone signs in to the phone app with; blank removes it */
+  setMobilePin(id, pin) {
+    const e = empOf(id); if (!e) return { ok: false, error: "That employee isn't here any more." };
+    if (!has("people")) return { ok: false, error: "Ask a supervisor or manager to set phone PINs." };
+    if (pin && !/^[0-9]{4,8}$/.test(pin)) return { ok: false, error: "Phone PINs are 4 to 8 digits." };
+    DB.mobilePins = (DB.mobilePins || []).filter((x) => x !== id); if (pin) DB.mobilePins.push(id); return { ok: true };
+  },
   /* rpc accept_terms (migration 45): agree to the current Terms of Service for the company */
   async acceptTerms(version) {
     if (!can("admin")) return { ok: false, error: "An Admin or Manager needs to agree to these." };
@@ -1448,7 +1554,7 @@ const OUTCOME = { not_returned: ["bad", "Still out"], returned_late: ["warn", "R
 /* =====================================================================
    App state + routing
    ===================================================================== */
-const ROUTES = ["overview", "equipment", "employees", "activity", "alerts", "shifts", "stations", "settings", "team", "import-equipment", "import-employees", "labels"];
+const ROUTES = ["overview", "equipment", "employees", "activity", "alerts", "shifts", "stations", "vehicles", "settings", "team", "import-equipment", "import-employees", "labels"];
 /* Links from alert emails open one thing: #equipment?open=equipment:<id>&org=<company>, #shifts?open=report:<id>, #alerts?org=…
    Kept for an hour so it still works after signing in (a sign-in link can open in a new tab). */
 function parseHash(h = location.hash) { const [r, qs = ""] = h.slice(1).split("?"); const p = new URLSearchParams(qs);
@@ -1489,6 +1595,7 @@ function toast(text) { S.toast = text; renderLayer(); clearTimeout(toastT); toas
    ===================================================================== */
 // Icons (Lucide, ISC licence), drawn with the current text color.
 const ICON = {
+  truck: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
   home: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
   box: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.3 7 12 12l8.7-5"/><path d="M12 22V12"/>',
   list: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
@@ -1524,7 +1631,7 @@ function render() {
   if (termsGate()) return renderTerms();
   const open = api.alerts().filter((a) => !a.resolved_at && !a.ack_at).length + api.problems().filter((p) => !p.cleared_at).length;
   const nav = [["overview", "Dashboard", "home"], ["equipment", "Equipment", "box"], ["activity", "Activity", "list"], ["employees", "Employees", "users"],
-    ["stations", "Stations", "station"], ["shifts", "Shifts", "calendar"], ["alerts", "Alerts", "bell", open], "-", ["settings", "Settings", "sliders"], ...(has("team") ? [["team", "Team access", "shield"]] : [])];
+    ["stations", "Stations", "station"], ["shifts", "Shifts", "calendar"], ...(DB.checklists ? [["vehicles", "Vehicles", "truck"]] : []), ["alerts", "Alerts", "bell", open], "-", ["settings", "Settings", "sliders"], ...(has("team") ? [["team", "Team access", "shield"]] : [])];
   if (S.route === "team" && !has("team")) S.route = "overview";
   const many = LIVE && L.companies.length > 1;
   $("#app").className = "app" + (S.navOpen ? " navopen" : "");
@@ -1619,6 +1726,7 @@ function renderLayer() {
   if (S.drawer) h += `<div class="scrim" data-act="close"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dh">${DRAWERS[S.drawer.kind](S.drawer.id)}</aside>`;
   if (S.toast) h += `<div class="toast" role="status">${esc(S.toast)}</div>`;
   $("#layer").innerHTML = h;
+  hydratePhotos();
 }
 function openDrawer(kind, id) { if (S.drawer?.kind !== kind || S.drawer?.id !== id) S.formErr = null; S.drawer = { kind, id }; S.confirm = null; renderLayer(); $(".drawer [data-act=close]")?.focus(); }
 function head(title, sub, right = "") { return `<div class="head"><div><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ""}</div>${right}</div>`; }
@@ -1641,6 +1749,10 @@ function vOverview() {
     ...api.problems().filter((p) => !p.cleared_at).map((p) => ({ sev: p.blocks ? "bad" : "warn", at: p.at, icon: "wrench", title: `${p.equipment}: ${p.reason}`,
       sub: `Reported by ${p.by}${p.place ? " at " + p.place : ""}, ${ago(p.at)}.${p.blocks ? " Can't be checked out until it's cleared." : ""}${p.notes ? ` “${p.notes}”` : ""}`,
       open: ["equipment", p.eq] })),
+    ...vehicles().flatMap((v) => v.state.flags.filter((f) => f !== "open_problems" && !(f === "out_of_service" && v.state.flags.includes("open_problems"))).map((f) => ({
+      sev: VFLAG[f]?.[0] || "warn", at: v.state.pre?.at || Date.now(), icon: "truck", title: `${v.name}: ${VFLAG[f]?.[1] || f}`,
+      sub: f === "out_of_service" ? "Marked out of service. Put it back in service once it's fixed." : `Last pre-shift ${v.state.pre ? `${fmtWhen(v.state.pre.at)} by ${v.state.pre.by}` : "never"}; last post-shift ${v.state.post ? `${fmtWhen(v.state.post.at)} by ${v.state.post.by}` : "never"}.`,
+      open: ["equipment", v.id] }))),
     ...lost.map((q) => ({ sev: "bad", at: q.lost_at, title: `${q.name} is lost`, sub: `Last with ${q.holderName || "unknown"}. Whoever finds it can tap it at a station.`, open: ["equipment", q.id] })),
     ...st.filter((s) => !s.online && !s.revoked && !s.pending).map((s) => ({ sev: "warn", at: s.last_seen, title: `${s.name} is offline`, sub: `Last seen ${ago(s.last_seen)}. Taps are saved on the station and sync when it reconnects.`, open: ["station", s.id] })),
   ].sort((a, b) => (!!a.acked - !!b.acked) || (b.at - a.at));
@@ -2153,6 +2265,7 @@ function problemRow(p, withItem = true) {
     <span>${withItem ? `<b><button class="link" data-open="equipment:${p.eq}">${esc(p.equipment)}</button></b>` : ""}
       <span class="sub">Reported by ${esc(p.by || "someone")}${p.place ? " at " + esc(p.place) : ""} · ${esc(fmtWhen(p.at))}${!p.cleared_at && p.blocks ? " · can't be checked out" : ""}</span>
       ${p.notes ? `<span class="sub note">“${esc(p.notes)}”</span>` : ""}
+      ${photoThumbs(p.photos)}${p.oos_tag ? `<span class="sub">Out-of-service tag:</span>${photoThumbs([p.oos_tag], "Out-of-service tag")}` : ""}
       ${p.cleared_at ? `<span class="sub">Cleared by ${esc(p.cleared_by || "a supervisor")} · ${esc(fmtWhen(p.cleared_at))}${p.clear_notes ? `: “${esc(p.clear_notes)}”` : ""}</span>` : ""}</span>
     ${p.cleared_at ? `<span class="chip quiet">Cleared</span>` : !has("status") ? "" : clearing
       ? `<form class="inline-form" data-form="clear:${p.id}"><input class="field" name="note" aria-label="What was done" placeholder="What was done (optional)" maxlength="200"><button class="btn primary sm">Clear</button><button type="button" class="btn sm" data-act="clearCancel">Cancel</button></form>`
@@ -2189,6 +2302,75 @@ function vAlerts() {
 }
 
 /* ---------------- Shift reports ---------------- */
+/* ---------------- Vehicles (migration 46) ---------------- */
+function vVehicles() {
+  const vs = vehicles(), sel = S.f.vehicle && vs.some((v) => v.id === S.f.vehicle) ? S.f.vehicle : "";
+  const list = api.inspections().filter((i) => (!sel || i.eq === sel) && (inView(eqOf(i.eq)?.contract) || !eqOf(i.eq))).slice(0, 150), cks = api.checklists();
+  const line = (i, word) => i ? `${esc(fmtWhen(i.at))}<br>${esc(i.by || "")}${i.problems ? ` · <b class="late">${i.problems} problem${i.problems === 1 ? "" : "s"}</b>` : ""}` : `<span class="muted">No ${word} yet</span>`;
+  return head("Vehicles", "Pre-shift and post-shift inspections from the phone app, and problems reported on them.",
+    `<span class="actions">${vs.length ? `<button class="btn" data-act="printQr">${ic("download")}Print QR labels</button>` : ""}${has("equipment") ? `<button class="btn primary" data-open="checklistForm:">New checklist</button>` : ""}</span>`) +
+    (vs.length ? `<div class="vgrid">${vs.map((v) => `<button class="vcard ${sel === v.id ? "on" : ""}" data-act="vPick" data-id="${v.id}" aria-pressed="${sel === v.id}">
+        <span style="display:flex;justify-content:space-between;gap:8px;align-items:center"><h3>${esc(v.name)}</h3>${statusChip(v)}</span>
+        ${v.state.flags.length ? `<span style="display:flex;gap:4px;flex-wrap:wrap">${vflags(v.state)}</span>` : ""}
+        <span class="vtoday"><span><b>Pre-shift today</b>${v.state.pre_today ? line(v.state.pre) : `<span class="muted">Not yet</span>`}</span>
+          <span><b>Post-shift today</b>${v.state.post_today ? line(v.state.post) : `<span class="muted">Not yet</span>`}</span></span>
+        <span class="muted" style="font-size:12.5px">${esc(checklistOf(v.checklist)?.name || "")}</span></button>`).join("")}</div>`
+      : `<section class="panel"><div class="panel-b"><p style="margin:0">No vehicles yet. ${has("equipment") ? "Make a checklist and pick the vehicles that use it; anything you track as equipment can be a vehicle." : "A manager sets them up here."}</p></div></section>`) +
+    `<section class="panel"><div class="panel-h"><h2>Inspections${sel ? ` · ${esc(eqOf(sel)?.name || "")}` : ""}</h2>${sel ? `<button class="btn sm" data-act="vPick" data-id="">Show all vehicles</button>` : ""}</div>
+      ${list.length ? `<div class="tablewrap"><table class="tbl cardify"><thead><tr><th>When</th><th>Vehicle</th><th>Type</th><th>By</th><th>Result</th></tr></thead><tbody>
+        ${list.map((i) => `<tr class="clickable" data-open="inspection:${i.id}" tabindex="0"><td class="lead">${esc(fmtWhen(i.at))}</td><td data-label="Vehicle">${esc(i.equipment)}</td>
+          <td data-label="Type">${i.kind === "pre" ? "Pre-shift" : "Post-shift"}</td><td data-label="By">${esc(i.by || "")}</td>
+          <td class="pin">${i.problems ? `<span class="chip ${i.oos ? "bad" : "warn"}">${i.problems} problem${i.problems === 1 ? "" : "s"}${i.oos ? " · out of service" : ""}</span>` : `<span class="chip ok">All OK</span>`}</td></tr>`).join("")}
+        </tbody></table></div>` : `<div class="panel-b muted">No inspections yet. Crews do them on their phones: see Phone app below.</div>`}</section>
+    <section class="panel"><div class="panel-h"><h2>Checklists</h2></div>
+      ${cks.length ? `<div class="list">${cks.map((c) => `<button class="row" data-open="checklistForm:${c.id}" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(c.name)}</b>
+          <span class="sub">${c.items.length} item${c.items.length === 1 ? "" : "s"} · ${c.vehicles.length ? esc(c.vehicles.map((id) => eqOf(id)?.name).filter(Boolean).join(", ")) : "No vehicles use it yet"}</span></span>
+          <span class="muted">${has("equipment") ? "Edit" : "View"}</span></button>`).join("")}</div>` : `<div class="panel-b muted">No checklists yet.${has("equipment") ? " Use New checklist to add one (you can paste your current list, one item per line)." : ""}</div>`}</section>
+    <section class="panel"><div class="panel-h"><h2>Phone app</h2></div><div class="panel-b" style="display:flex;flex-direction:column;gap:8px;font-size:14.5px">
+      <p style="margin:0">Crews open <a href="${esc(phoneLink())}" target="_blank" rel="noopener">${esc(phoneLink().replace(/^https:\/\//, ""))}</a> on their phone (or scan a vehicle's QR label) and sign in with their employee # and a phone PIN.</p>
+      <p class="muted" style="margin:0">Set someone's phone PIN on their employee page (Edit details). On an iPhone: Share › Add to Home Screen. On Android: menu › Add to Home screen.</p></div></section>`;
+}
+function dInspection(id) {
+  const i = api.inspections().find((x) => x.id === id); if (!i) return drawerHead("Not found");
+  return drawerHead(`${i.kind === "pre" ? "Pre-shift" : "Post-shift"} · ${esc(i.equipment)}`, `${esc(fmtWhen(i.at))} · ${esc(i.by || "")}`,
+    `<div style="margin-top:8px">${i.problems ? `<span class="chip ${i.oos ? "bad" : "warn"}">${i.problems} problem${i.problems === 1 ? "" : "s"}</span>` : `<span class="chip ok">All OK</span>`}${i.oos ? ` <span class="chip bad">Taken out of service</span>` : ""}</div>`) +
+    `<div class="drawer-b"><div class="sect"><h3>${esc(i.checklist || "Checklist")}</h3><div class="ires">${(i.results || []).map((r) => `<div class="r">
+        <span class="chip ${r.ok ? "ok" : "bad"}">${r.ok ? "OK" : "Problem"}</span><span><b style="font-weight:${r.ok ? 400 : 700}">${esc(r.text)}</b>
+        ${r.note ? `<span class="sub note">“${esc(r.note)}”</span>` : ""}${photoThumbs(r.photos)}</span></div>`).join("")}</div></div>
+      ${i.notes ? `<div class="sect"><h3>Notes</h3><p style="margin:0">${esc(i.notes)}</p></div>` : ""}
+      ${i.oos_tag ? `<div class="sect"><h3>Out-of-service tag</h3>${photoThumbs([i.oos_tag], "Out-of-service tag")}</div>` : ""}
+      <div class="actions"><button class="btn" data-open="equipment:${i.eq}">Open ${esc(i.equipment)}</button></div>
+      <p class="muted" style="font-size:13px">Photos are kept for 90 days.</p></div>`;
+}
+function dPhoto(id) {
+  return drawerHead("Photo") + `<div class="drawer-b"><img data-photo="${esc(id)}" alt="Photo" style="width:100%;border-radius:12px;border:1px solid var(--line)"></div>`;
+}
+function dChecklistForm(id) {
+  const c = id ? api.checklists().find((x) => x.id === id) : { name: "", items: [], vehicles: [] }, edit = has("equipment");
+  const pool = api.equipment().filter((q) => q.status !== "retired" && inView(q.contract)).sort((a, b) => (b.checklist === (id || "x")) - (a.checklist === (id || "x")) || a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
+  return drawerHead(id ? esc(c.name) : "New checklist", "What crews check before and after each shift.") + `<form class="drawer-b fgrid" data-form="checklist:${id || ""}" style="grid-template-columns:1fr">
+    <label>Name<input class="field" name="name" maxlength="60" value="${esc(c.name)}" placeholder="Lav truck POI" required ${edit ? "" : "disabled"}></label>
+    <label>Things to check<small>One per line, in the order crews walk around the vehicle. Paste your current list here.</small>
+      <textarea class="field" name="items" rows="12" ${edit ? "" : "disabled"} placeholder="Tires and wheels&#10;Lights, beacon and horn&#10;Brakes and parking brake">${esc(c.items.map((it) => it.text).join("\n"))}</textarea></label>
+    <fieldset class="checks" style="flex-direction:column;align-items:flex-start;gap:6px"><legend style="font-weight:700;font-size:13.5px;margin-bottom:4px">Vehicles that use it</legend>
+      ${pool.length ? pool.map((q) => `<label><input type="checkbox" name="vehicles" value="${q.id}" ${c.vehicles.includes(q.id) ? "checked" : ""} ${edit ? "" : "disabled"}> ${esc(q.name)} <span class="muted">· ${esc(q.category)}${q.checklist && q.checklist !== id ? ` · uses ${esc(checklistOf(q.checklist)?.name || "another list")}` : ""}</span></label>`).join("") : `<span class="muted">Add your vehicles under Equipment first (a Vehicles category works well).</span>`}</fieldset>
+    <div class="err" role="alert">${esc(S.formErr || "")}</div>
+    ${edit ? `<div class="actions"><button class="btn primary">${id ? "Save checklist" : "Add checklist"}</button>${id ? `<button class="btn danger" type="button" data-act="delChecklist" data-id="${id}">Delete</button>` : ""}</div>
+      <p class="muted" style="font-size:13px;margin:0">Changing the list doesn't change inspections already done.</p>` : ""}</form>`;
+}
+async function printVehicleQr() {
+  try { await loadQr(); } catch (e) { return toast(e.message); }
+  const vs = vehicles(); if (!vs.length) return;
+  let root = $("#printRoot"); if (!root) { root = document.createElement("div"); root.id = "printRoot"; document.body.appendChild(root); }
+  root.innerHTML = `<style>@page { size: 8.5in 11in; margin: 0.5in; }</style><div>${vs.map((v) => `<div class="qrlabel">${qrSvg(phoneLink(v.id))}<b>${esc(v.name)}</b>
+    <small>Scan with your phone camera for the pre-shift and post-shift inspection, or to report a problem.</small></div>`).join("")}</div>`;
+  document.body.classList.add("printing-labels");
+  const done = () => { document.body.classList.remove("printing-labels"); root.innerHTML = ""; window.removeEventListener("afterprint", done); };
+  window.addEventListener("afterprint", done);
+  setTimeout(() => { window.print(); setTimeout(done, 1000); }, 50);
+}
+
+/* ---------------- Shifts ---------------- */
 function vShifts() {
   const days = S.f.repDays || 7, only = S.f.repShift || "all";
   const all = api.shiftReports().filter((r) => only === "all" || r.shift.id === only);
@@ -2429,7 +2611,7 @@ function vTeam() {
       ${DB.contracts?.length ? `<div class="panel-b muted" style="border-top:1px solid var(--line);font-size:13.5px">Your company is split into ${esc(CTERM().many.toLowerCase())}: everyone sees only the ${esc(CTERM().many.toLowerCase())} they're given, except Admins with none, who run the whole company.
         An Admin of a ${esc(CTERM().one.toLowerCase())} runs it fully; company-wide settings stay with whole-company Admins. ${esc(ADMIN_NOTE)}</div>` : ""}</section>`;
 }
-const VIEWS = { overview: vOverview, equipment: vEquipment, employees: vEmployees, activity: vActivity, alerts: vAlerts, shifts: vShifts, stations: vStations, settings: vSettings, team: vTeam, "import-equipment": () => vImport("equipment"), "import-employees": () => vImport("employees"), labels: vLabels };
+const VIEWS = { vehicles: vVehicles, overview: vOverview, equipment: vEquipment, employees: vEmployees, activity: vActivity, alerts: vAlerts, shifts: vShifts, stations: vStations, settings: vSettings, team: vTeam, "import-equipment": () => vImport("equipment"), "import-employees": () => vImport("employees"), labels: vLabels };
 
 /* =====================================================================
    Detail panels
@@ -2449,7 +2631,8 @@ function dEquipment(id) {
       <dt>Time limit</dt><dd>${esc(limitText(x.limit))}${x.mode === "category" ? ` <span class="muted">(from ${esc(x.category)})</span>` : ""}</dd>
       <dt>Out-too-long alert</dt><dd>${x.extended_hours != null ? x.extended_hours + " h" : "Off"}</dd>
       <dt>Tag</dt><dd class="mono">${realTag(x.tag) ? esc(fmtUid(x.tag)) : `<span class="muted" style="font-family:var(--body)">${x.barcode ? "No NFC tag (uses its barcode)" : "Not tagged yet"}</span>`}</dd>${x.barcode ? `<dt>Barcode</dt><dd class="mono">${esc(x.barcode)}</dd>` : ""}${x.notes ? `<dt>Notes</dt><dd>${esc(x.notes)}</dd>` : ""}
-      ${DB.contracts?.length ? `<dt>Belongs to</dt><dd>${esc(contractName(x.contract) || "Whole company")}</dd>` : ""}</dl></div>
+      ${DB.contracts?.length ? `<dt>Belongs to</dt><dd>${esc(contractName(x.contract) || "Whole company")}</dd>` : ""}
+      ${x.checklist ? (() => { const st = vehicleState(x); return `<dt>Inspections</dt><dd>${esc(checklistOf(x.checklist)?.name || "Checklist")}<span class="muted" style="display:block;font-size:13px">Pre-shift ${st.pre_today ? esc(fmtWhen(st.pre.at)) : "not today"} · post-shift ${st.post_today ? esc(fmtWhen(st.post.at)) : "not today"}</span>${st.flags.length ? `<span style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${vflags(st)}</span>` : ""}<a href="#vehicles" class="more" style="font-size:13px">All inspections</a></dd>`; })() : ""}</dl></div>
     ${loanSect(x)}
     ${has("equipment") ? `<div class="actions"><button class="btn" data-act="editEq">Edit details</button></div>` : ""}
     ${problemsSect(x)}
@@ -2524,7 +2707,8 @@ function dEmployee(id) {
       ${(() => { const a = empAccess(e), sub = (t) => `<span class="muted" style="display:block;font-weight:400;font-size:13px">${t}</span>`;
         return `<dt>Role</dt><dd>${esc(a.label)}${sub(!a.value ? "Badge only" : stationPowers(a.value) ? `Opens the station's Admin menu${e.pin ? "" : " (no PIN yet)"}` : "Badge only at the station")}</dd>
           ${has("team") && a.value ? `<dt>Dashboard</dt><dd>${a.member ? `Signs in${sub(esc(a.member.email))}` : a.invite ? `Invited${sub(`${esc(a.invite.email)}, not accepted yet`)}` : `No${sub("Station only. Add their email to give them the dashboard too.")}`}</dd>` : ""}
-          ${(e.positions || []).length ? `<dt>Positions</dt><dd>${posShort(e).map(esc).join("<br>")}</dd>` : ""}`; })()}</dl></div>
+          ${(e.positions || []).length ? `<dt>Positions</dt><dd>${posShort(e).map(esc).join("<br>")}</dd>` : ""}
+          ${has("people") && DB.mobilePins ? `<dt>Phone app</dt><dd>${DB.mobilePins.includes(e.id) ? "Phone PIN set" : `<span class="muted">No phone PIN</span>`}</dd>` : ""}`; })()}</dl></div>
     ${has("people") ? `<div class="actions"><button class="btn" data-act="editEmp">Edit details</button></div>
     ${has("remove_people") ? `<div class="sect"><h3>Access</h3>${c === "deactivate" ? `<div class="confirm">Deactivate ${esc(e.name)}? Their badge stops working right away. Their history stays.
         <button class="btn sm danger" data-act="doActive" data-v="0">Deactivate</button><button class="btn sm" data-act="noConfirm">Cancel</button></div>`
@@ -2627,6 +2811,8 @@ function dEmpForm(id) {
         ${stationPowers(access) ? `<label>${e.pin ? "New PIN" : "PIN"}<small>${e.pin ? "Leave blank to keep the current PIN" : "4 to 8 digits, for the station's Admin menu"}</small><input class="field" name="pin" inputmode="numeric" maxlength="8" autocomplete="off"></label>` : "<span></span>"}
         ${access && !acc.member ? `<label class="full">Email<small>Optional. ${acc.invite ? `Invite sent to ${esc(acc.invite.email)}. Change it to send a new one.` : "Add it to let them sign in to the dashboard too. We'll email them an invite."}</small><input class="field" type="email" name="email" maxlength="200" value="${esc(acc.invite?.email || "")}" placeholder="name@company.com" autocomplete="off"></label>` : ""}
         <p class="muted full" style="margin:-4px 0 0;font-size:13px">${esc(ADMIN_NOTE)}</p>`}
+      ${has("people") && DB.mobilePins ? `<label>Phone PIN<small>${(DB.mobilePins || []).includes(id) ? "Set. Type a new one to change it." : "Optional. 4 to 8 digits for the phone app (vehicle checks)."}</small><input class="field" name="mpin" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="${(DB.mobilePins || []).includes(id) ? "••••" : ""}"></label>
+        ${(DB.mobilePins || []).includes(id) ? `<label class="checks" style="align-self:end"><input type="checkbox" name="mpinOff"> Remove their phone PIN</label>` : "<span></span>"}` : ""}
       ${has("people") ? `<div class="full" style="display:flex;flex-direction:column;gap:6px"><b style="font-size:13.5px">Positions</b>
         <small class="muted" style="margin-top:-4px">Optional. Someone can have several, like Supervisor – Cabin and Supervisor – Janitorial.</small>
         ${pos.map((p, i) => `<div class="pos-row"><input class="field" name="pos_title" list="posTitles" maxlength="40" value="${esc(p.title)}" placeholder="Supervisor" aria-label="Position ${i + 1} title">
@@ -2678,7 +2864,7 @@ function dShiftForm(id) {
       : `<p class="muted" style="margin:0 0 8px">No reports are made for it. Past reports are kept.</p><div class="actions"><button class="btn" data-act="doShiftActive" data-v="1">Start using again</button></div>`}</div>` : ""}
   </div>`;
 }
-const DRAWERS = { memberScope: dMemberScope, shiftForm: dShiftForm, eqForm: dEqForm, empForm: dEmpForm, equipment: dEquipment, employee: dEmployee, report: dReport, station: dStation };
+const DRAWERS = { inspection: dInspection, checklistForm: dChecklistForm, photo: dPhoto, memberScope: dMemberScope, shiftForm: dShiftForm, eqForm: dEqForm, empForm: dEmpForm, equipment: dEquipment, employee: dEmployee, report: dReport, station: dStation };
 
 /* =====================================================================
    Events
@@ -2760,6 +2946,9 @@ document.addEventListener("click", async (e) => {
     if (a === "posAdd") S.formPos.push({ title: "", dept: null }); else S.formPos.splice(+t.dataset.i, 1);
     S.formAccess = keep.access ?? S.formAccess; const f2 = redrawForm(["access"]);
     if (a === "posAdd") [...f2.querySelectorAll("[name=pos_title]")].pop()?.focus(); return; }
+  if (a === "vPick") { S.f.vehicle = t.dataset.id || ""; return render(); }
+  if (a === "printQr") return printVehicleQr();
+  if (a === "delChecklist") { const r = api.deleteChecklist(t.dataset.id); if (!r.ok) { S.formErr = r.error; return renderLayer(); } S.drawer = null; toast("Checklist deleted"); return render(); }
   if (a === "delDept") { const r = api.deleteDepartment(t.dataset.id); toast(r.ok ? "Department removed" : r.error); return render(); }
   if (a === "cancelInv") { api.cancelInvite(t.dataset.id); toast("Invite cancelled"); return render(); }
   if (a === "askStopShift") { S.confirm = "stopShift"; return renderLayer(); }
@@ -2921,17 +3110,26 @@ document.addEventListener("submit", async (e) => {
     if (accessChange && stationPowers(data.access) && !pin && !e0?.pin && ((data.badge || "").trim() || (data.barcode || "").trim() || e0?.badge))
       return keepForm("Give them a PIN of 4 to 8 digits for the station's Admin menu.");
     if (accessChange && email && !acc0.member && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return keepForm("Enter a full email address, or leave it blank.");
+    const mpin = (data.mpin || "").trim();
+    if (mpin && !/^[0-9]{4,8}$/.test(mpin)) return keepForm("Phone PINs are 4 to 8 digits.");
     const r = api.saveEmployee(id, data);
     if (!r.ok) return keepForm(r.error);
     const reopen = (err) => { S.formErr = null; S.formRole = null; S.formAccess = null; S.formPos = null; render(); openDrawer("empForm", r.id); S.formErr = err; S.formAccess = data.access; S.formPos = pos; return renderLayer(); };
     let a = { ok: true };
     if (accessChange) { a = api.setEmployeeAccess(r.id, data.access, email, pin); if (!a.ok) return reopen(a.error); }
+    if (mpin || data.mpinOff === "on") { const mr = api.setMobilePin(r.id, data.mpinOff === "on" ? "" : mpin); if (!mr.ok) return reopen(mr.error); }
     if (has("people") && JSON.stringify(pos) !== JSON.stringify((e0?.positions || []).map((p) => ({ title: p.title, dept: p.dept || null })))) {
       const pr = api.savePositions(r.id, pos); if (!pr.ok) return reopen(pr.error); }
     S.formErr = null; S.formRole = null; S.formAccess = null; S.formPos = null;
     toast(accessChange ? (!data.access ? "Saved. They're an Agent: badge only." : a.invited ? `Saved. Invite sent to ${a.invited}.` : a.linked ? "Saved and linked to their dashboard account." : `Saved. They're ${/^[aeiou]/i.test(accessLabel(data.access)) ? "an" : "a"} ${accessLabel(data.access)}.`)
       : id ? "Saved" : `Added ${data.first.trim()}`);
     render(); return openDrawer("employee", r.id);
+  }
+  if (kind.startsWith("checklist:")) {
+    const id = kind.slice(10) || null; data.vehicles = new FormData(f).getAll("vehicles");
+    const r = api.saveChecklist(id, data);
+    if (!r.ok) { S.formErr = r.error; return redrawForm(); }
+    S.formErr = null; S.drawer = null; toast(id ? "Checklist saved" : `Added ${data.name.trim()}`); return render();
   }
   if (kind === "dept") {
     const r = api.saveDepartment(data);
@@ -3059,6 +3257,11 @@ const live = {
     // Departments and positions (migration 43); empty until it's run.
     const depts = await q(sb.from("departments").select("*").eq("org_id", org).order("sort_order")).catch(() => []);
     const posRows = await all("employee_positions", "*", (x) => x.eq("org_id", org).order("sort_order")).catch(() => []);
+    // Vehicles (migration 46); null until it's run, which hides the Vehicles page.
+    const cks = await q(sb.from("checklists").select("*").eq("org_id", org).order("name")).catch(() => null);
+    const insp = cks ? await all("inspections", "*", (x) => x.eq("org_id", org).gte("submitted_at", new Date(Date.now() - 90 * 86400000).toISOString()).order("submitted_at", { ascending: false })).catch(() => []) : [];
+    const vstates = cks ? await rpc("vehicle_states", { p_org: org }).catch(() => ({})) : {};
+    const mpins = cks ? await rpc("mobile_pin_holders", { p_org: org }).catch(() => null) : null;
     const covers = await q(sb.from("member_contracts").select("user_id,contract_id").eq("org_id", org)).catch(() => []);
     const coversOf = (uid) => covers.filter((x) => x.user_id === uid).map((x) => x.contract_id);
     const loans = await all("equipment_loans", "*", (x) => x.eq("org_id", org).or(`ended_at.is.null,lent_at.gte.${new Date(Date.now() - 30 * 86400000).toISOString()}`).order("lent_at")).catch(() => []);
@@ -3075,13 +3278,13 @@ const live = {
     const who = (uid) => (uid ? L.names[uid] || "a supervisor" : null);
     const pinSet = new Set(pins || []);
     Object.assign(DB, {
-      org: { id: o.id, name: o.name, primary: o.primary_color, accent: o.accent_color, timezone: o.timezone, extended_hours: o.extended_checkout_hours == null ? null : Number(o.extended_checkout_hours),
+      org: { id: o.id, slug: o.slug, name: o.name, primary: o.primary_color, accent: o.accent_color, timezone: o.timezone, extended_hours: o.extended_checkout_hours == null ? null : Number(o.extended_checkout_hours),
         settings: o.settings || {}, terminology: o.terminology || {}, modules: o.enabled_modules || [], logo_url: o.logo_url, logo_dark_url: o.logo_dark_url, status: o.status, trial_ends: ms(o.trial_ends_at), paused_reason: o.paused_reason || null, pause_trial: o.pause_at_trial_end !== false },
       categories: cats.map((c) => ({ id: c.id, name: c.name, rule: c.time_limit_type, hours: c.default_checkout_hours == null ? null : Number(c.default_checkout_hours),
         extended: c.extended_alert_hours == null ? null : Number(c.extended_alert_hours), sort: c.sort_order })),
       equipment: eq.map((x) => ({ id: x.id, cat: x.category_id, name: x.name, tag: x.nfc_uid, asset: x.asset_tag, notes: x.notes, status: x.status, mode: x.time_limit_mode,
         hours: x.checkout_hours == null ? null : Number(x.checkout_hours), extended: x.extended_alert_hours == null ? null : Number(x.extended_alert_hours),
-        holder: x.current_employee_id, out_at: ms(x.checked_out_at), due_at: ms(x.due_at), lost_at: x.status === "lost" ? ms(x.last_event_at) : null, contract: x.contract_id || null, barcode: x.barcode || null })),
+        holder: x.current_employee_id, out_at: ms(x.checked_out_at), due_at: ms(x.due_at), lost_at: x.status === "lost" ? ms(x.last_event_at) : null, contract: x.contract_id || null, barcode: x.barcode || null, checklist: x.checklist_id || null })),
       employees: emps.map((e) => ({ id: e.id, first: e.first_name, last: e.last_name, name: [e.first_name, e.last_name].filter(Boolean).join(" "), number: e.employee_number,
         role: e.station_role, active: e.active, badge: e.badge_uid, pin: pinSet.has(e.id), shifts: assigns.filter((a) => a.employee_id === e.id).map((a) => a.shift_id), contract: e.contract_id || null, barcode: e.barcode || null, user: e.user_id || null,
         access: e.access_role || "", custom: e.custom_role_id || null, positions: posRows.filter((p) => p.employee_id === e.id).map((p) => ({ id: p.id, title: p.title, dept: p.department_id || null })) })),
@@ -3099,6 +3302,10 @@ const live = {
       reasons: reasons.map((r) => ({ id: r.id, label: r.label, blocks: r.blocks_checkout, sort: r.sort_order })),
       contracts: contracts.map((c) => ({ id: c.id, parent: c.parent_id, name: c.name, kind: c.kind || "contract", share: c.share_children, move: c.move_on_return, sort: c.sort_order })),
       departments: depts.map((d) => ({ id: d.id, contract: d.contract_id || null, name: d.name, sort: d.sort_order })),
+      checklists: cks && cks.map((c) => ({ id: c.id, name: c.name, contract: c.contract_id || null, items: c.items || [] })),
+      inspections: insp.map((i) => ({ id: i.id, eq: i.equipment_id, kind: i.kind, at: ms(i.submitted_at), by: i.employee_name, checklist: i.checklist_name, results: i.results || [],
+        problems: i.problems, oos: i.out_of_service, oos_tag: i.oos_tag_photo, notes: i.notes })),
+      vstates: vstates || {}, mobilePins: mpins,
       emailPrefs: Object.fromEntries(prefs.map((p) => [p.user_id, p.kinds || []])),
     });
     DB.outages = await q(sb.from("station_outages").select("station_id,started_at,ended_at").eq("org_id", org).gte("ended_at", new Date(Date.now() - 8 * 86400000).toISOString()).limit(2000))
@@ -3122,7 +3329,8 @@ const live = {
       by: empName(l.lent_by_employee) || who(l.lent_by_user), ended_at: ms(l.ended_at), how: l.ended_how }));
     DB.problems = problems.map((p) => ({ id: p.id, eq: p.equipment_id, reason_id: p.reason_id, reason: p.reason, blocks: p.blocks_checkout, notes: p.notes, at: ms(p.reported_at),
       by: empName(p.reported_by_employee) || who(p.reported_by_user) || "someone", place: p.station_id ? DB.stations.find((s) => s.id === p.station_id)?.name || "a station" : "Dashboard",
-      cleared_at: ms(p.cleared_at), cleared_by: empName(p.cleared_by_employee) || who(p.cleared_by_user), clear_notes: p.clear_notes }));
+      cleared_at: ms(p.cleared_at), cleared_by: empName(p.cleared_by_employee) || who(p.cleared_by_user), clear_notes: p.clear_notes,
+      photos: p.photos || [], oos_tag: p.oos_tag_photo || null, ...(p.inspection_id || (p.photos || []).length ? { place: "Phone" } : {}) }));
     // Live previews for shifts still in progress (today's and last night's), like the demo.
     DB.previews = [];
     if ((DB.org.modules || []).includes("shifts")) {
@@ -3251,6 +3459,18 @@ const REMOTE = {
   setMemberRole: ([id, role]) => String(role).startsWith("role:") ? okRpc("set_member_role", { p_org: ORG(), p_user: id, p_role: "viewer", p_custom_role: role.slice(5) })
     : okRpc("set_member_role", { p_org: ORG(), p_user: id, p_role: role }),
   removeMember: ([id]) => okRpc("remove_member", { p_org: ORG(), p_user: id }),
+  setMobilePin: ([id, pin]) => okRpc("set_mobile_pin", { p_employee: L.idMap[id] || id, p_pin: pin || null }),
+  saveChecklist: async ([id, d], r) => {
+    const c = checklistOf(r.id), row = { name: c.name, items: c.items };
+    let cid = id;
+    if (id) await q(sb.from("checklists").update({ ...row, updated_at: new Date().toISOString() }).eq("id", id));
+    else { const x = await q(sb.from("checklists").insert({ ...row, org_id: ORG(), contract_id: c.contract }).select("id").single()); cid = x.id; L.idMap[r.id] = cid; c.id = cid;
+      DB.equipment.forEach((qq) => { if (qq.checklist === r.id) qq.checklist = cid; }); }
+    const pick = (d.vehicles || []).map((v) => L.idMap[v] || v);
+    await q(sb.from("equipment").update({ checklist_id: null }).eq("checklist_id", cid).not("id", "in", `(${pick.join(",") || "00000000-0000-0000-0000-000000000000"})`));
+    if (pick.length) await q(sb.from("equipment").update({ checklist_id: cid }).in("id", pick));
+  },
+  deleteChecklist: ([id]) => q(sb.from("checklists").delete().eq("id", id)),
   savePositions: async ([id, rows]) => {
     const eid = L.idMap[id] || id;
     await q(sb.from("employee_positions").delete().eq("employee_id", eid));
@@ -3321,6 +3541,8 @@ function goLive() {
     catch (e) { return { ok: false, error: niceErr(e) }; }
     await reloadRoles(); return { ok: true };
   };
+  // Photos (problems, inspections): straight from the server, as a data URL; null once deleted (90 days).
+  api.photo = async (id) => { try { const r = await rpc("get_photo", { p_id: id }); return r.ok ? `data:${r.mime};base64,${r.data}` : null; } catch { return null; } };
   // Terms of Service: straight to the server, then ask again where the company stands.
   api.acceptTerms = async (version) => {
     try { const r = await rpc("accept_terms", { p_org: ORG(), p_version: version }); if (!r.ok) return { ok: false, error: "Those terms were changed just now. Reload the page and try again." }; }

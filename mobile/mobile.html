@@ -1,0 +1,486 @@
+<title>Vehicle checks · Sonoran Point</title>
+<meta name="theme-color" content="#071a36">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Vehicle checks">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@500;600;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+/* The phone app (migration 46): vehicle inspections and problem reports for crews, signed in with employee # + phone PIN.
+   Built for a phone in one hand outdoors: big targets, high contrast, one thing per screen. Same brand as the dashboard. */
+:root {
+  --night: #071a36; --night-2: #0b2350; --blue: #1663d6; --sky: #2f9bff; --sun: #f7931e;
+  --bg: #f1f4f9; --surface: #ffffff; --surface-2: #f5f8fc; --ink: #0c1b33; --muted: #5a6a84; --line: #dee5ef;
+  --ok: #157a46; --ok-bg: #e2f5ea; --warn: #9a5800; --warn-bg: #fff1dc; --bad: #c0331f; --bad-bg: #fde8e4; --focus: #2f9bff;
+  --display: "Saira", "Arial Narrow", sans-serif; --body: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #07111f; --surface: #0d1b31; --surface-2: #11223d; --ink: #e8effb; --muted: #94a6c4; --line: #1d3254;
+    --blue: #2f86ff; --ok: #5fd39a; --ok-bg: #0f2e22; --warn: #ffbd5c; --warn-bg: #33240c; --bad: #ff8b7a; --bad-bg: #3a1712; --focus: #8cc0ff; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.45 var(--body); -webkit-text-size-adjust: 100%; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.top { position: sticky; top: 0; z-index: 5; background: var(--night); color: #e7efff; padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+  display: flex; align-items: center; gap: 10px; min-height: 56px; }
+.top h1 { font: 600 19px/1.2 var(--display); margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: .01em; }
+.top .back, .top .menu { background: none; border: 0; color: inherit; font-size: 15px; padding: 8px 6px; min-height: 44px; cursor: pointer; }
+.top .back::before { content: "‹ "; font-size: 20px; }
+main { padding: 16px 16px calc(32px + env(safe-area-inset-bottom)); max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+h2 { font: 600 22px/1.2 var(--display); margin: 4px 0 0; }
+h3 { font: 600 17px/1.3 var(--body); margin: 0; }
+p { margin: 0; }
+.muted { color: var(--muted); }
+.small { font-size: 14.5px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+a.card, button.card { text-align: left; text-decoration: none; color: inherit; cursor: pointer; width: 100%; }
+.row { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 0 18px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--surface); font-weight: 700; cursor: pointer; text-decoration: none; }
+.btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+.btn.danger { color: var(--bad); border-color: currentColor; }
+.btn.block { width: 100%; }
+.btn[disabled] { opacity: .55; cursor: default; }
+.actions { display: grid; gap: 10px; }
+.field { width: 100%; min-height: 52px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 12px 14px; }
+textarea.field { min-height: 84px; resize: vertical; }
+label.lab { display: flex; flex-direction: column; gap: 6px; font-weight: 700; font-size: 15px; }
+.chip { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 99px; font-size: 13.5px; font-weight: 700; white-space: nowrap; }
+.chip.ok { background: var(--ok-bg); color: var(--ok); } .chip.warn { background: var(--warn-bg); color: var(--warn); } .chip.bad { background: var(--bad-bg); color: var(--bad); }
+.flags { display: flex; flex-wrap: wrap; gap: 6px; }
+.err { color: var(--bad); font-weight: 700; min-height: 1em; }
+.err:empty { display: none; }
+.note { border-left: 4px solid var(--sun); background: var(--warn-bg); color: var(--ink); border-radius: 10px; padding: 10px 12px; font-size: 15px; }
+.done { border-left-color: var(--ok); background: var(--ok-bg); }
+.today { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.today div { background: var(--surface-2); border-radius: 10px; padding: 8px 10px; font-size: 14.5px; }
+.today b { display: block; font-size: 13px; color: var(--muted); font-weight: 700; }
+/* checklist */
+.item { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.item.bad { border-color: var(--bad); }
+.item .q { font-weight: 700; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.seg button { min-height: 52px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface-2); font-weight: 700; cursor: pointer; }
+.seg button.on.okb { border-color: var(--ok); background: var(--ok-bg); color: var(--ok); }
+.seg button.on.badb { border-color: var(--bad); background: var(--bad-bg); color: var(--bad); }
+.photos { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.photos img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
+.thumb { position: relative; }
+.thumb button { position: absolute; top: -8px; right: -8px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--ink); color: var(--surface); cursor: pointer; font-weight: 700; }
+.thumb.busy img { opacity: .4; }
+.addphoto { position: relative; overflow: hidden; }
+.addphoto input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.switch { display: flex; gap: 12px; align-items: flex-start; font-weight: 700; cursor: pointer; }
+.switch input { width: 26px; height: 26px; margin: 0; flex: none; accent-color: var(--bad); }
+.switch small { display: block; font-weight: 400; color: var(--muted); font-size: 14px; }
+.brand { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 0 4px; text-align: center; }
+.brand img { height: 46px; max-width: 220px; object-fit: contain; }
+.toast { position: fixed; left: 16px; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 20; background: var(--ink); color: var(--surface);
+  border-radius: 12px; padding: 14px 16px; font-weight: 700; max-width: 600px; margin: 0 auto; }
+@media (prefers-reduced-motion: no-preference) { .toast { animation: rise .2s ease-out; } @keyframes rise { from { transform: translateY(12px); opacity: 0; } } }
+</style>
+
+<div id="app"></div>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script>
+"use strict";
+const VERSION = "1.0.0";
+const SP = Object.assign({ url: "https://qzzukfjefqwifnqzxhhu.supabase.co", key: "sb_publishable_4mIH45QwuL5gTupgIX-2oQ_0sFp8y92" }, window.SP_CONFIG || {});
+const params = new URLSearchParams(location.search);
+const DEMO = !!window.SP_DEMO || params.has("demo") || location.protocol === "file:";
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+const fmtTime = (iso) => {
+  if (!iso) return "";
+  const d = new Date(iso), today = new Date().toDateString() === d.toDateString();
+  return (today ? "" : d.toLocaleDateString([], { weekday: "short" }) + " ") + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+};
+
+/* ================= Server: the real one, or a built-in demo ================= */
+class NetError extends Error {}
+const live = {
+  async call(fn, args) {
+    let res;
+    try {
+      res = await fetch(SP.url.replace(/\/$/, "") + "/rest/v1/rpc/" + fn, {
+        method: "POST", headers: { apikey: SP.key, Authorization: "Bearer " + SP.key, "Content-Type": "application/json" }, body: JSON.stringify(args) });
+    } catch { throw new NetError("offline"); }
+    if (res.status >= 500) throw new NetError("server " + res.status);
+    return res.json().catch(() => ({ ok: false, error: "bad_response" }));
+  },
+};
+const demo = {
+  db: null,
+  seed() {
+    const n = !!window.SP_DEMO;   // the public "Try it" copy uses a made-up company
+    const lav = [["tires", "Tires and wheels: no damage, enough air"], ["lights", "Lights, beacon and horn work"], ["brakes", "Brakes and parking brake"],
+      ["hose", "Hoses, valves and caps: no leaks"], ["tank", "Waste tank and blue-water tank secure"], ["body", "Body, mirrors and glass: no new damage"]];
+    const van = [["tires", "Tires and wheels"], ["lights", "Lights and indicators"], ["brakes", "Brakes"], ["fuel", "Fuel at least a quarter tank"], ["body", "Body and glass: no new damage"]];
+    const ck = (id, name, items) => ({ id, name, items: items.map(([i, t]) => ({ id: i, text: t })) });
+    return {
+      company: { slug: n ? "northwind" : "demo", name: n ? "Northwind Logistics" : "Demo Air Services", logo_url: null },
+      people: [{ id: "e1", number: "E1001", name: n ? "Jordan Lee" : "Alex Rivera", pin: "1234" }, { id: "e2", number: "E1002", name: n ? "Sam Ortiz" : "Priya Shah", pin: "2468" }],
+      checklists: [ck("c1", n ? "Box truck daily check" : "Lav truck POI", lav), ck("c2", n ? "Van daily check" : "Van POI", van)],
+      vehicles: [
+        { id: "v1", name: n ? "Box truck 1" : "Lav truck 1", category: n ? "Trucks" : "Lav trucks", status: "available", checklist: "c1", holder: null },
+        { id: "v2", name: n ? "Box truck 2" : "Lav truck 2", category: n ? "Trucks" : "Lav trucks", status: "available", checklist: "c1", holder: null },
+        { id: "v3", name: "Van", category: "Vans", status: "available", checklist: "c2", holder: null },
+      ],
+      reasons: [{ id: "r1", label: "Damaged" }, { id: "r2", label: "Not working" }, { id: "r3", label: "Leaking" }, { id: "r4", label: "Flat tire" }],
+      inspections: [], problems: [], photos: {}, sessions: {},
+    };
+  },
+  load() { if (!this.db) this.db = this.seed(); return this.db; },
+  me(token) { const d = this.load(), s = d.sessions[token]; return s ? d.people.find((p) => p.id === s) : null; },
+  state(v) {
+    const d = this.db, mine = d.inspections.filter((i) => i.vehicle === v.id), last = (k) => mine.filter((i) => i.kind === k).sort((a, b) => b.at - a.at)[0];
+    const pre = last("pre"), post = last("post"), dayStart = new Date().setHours(0, 0, 0, 0), open = d.problems.filter((p) => p.vehicle === v.id && !p.cleared);
+    const flags = [];
+    if (v.status === "maintenance") flags.push("out_of_service");
+    if (open.length) flags.push("open_problems");
+    if (v.holder && !(pre && pre.at >= (v.out_at || 0) - 7200000)) flags.push("out_without_pre");
+    if (pre && pre.at < Date.now() - 12 * 3600000 && !(post && post.at > pre.at)) flags.push("post_overdue");
+    const j = (i) => i && { at: new Date(i.at).toISOString(), by: i.by, problems: i.problems };
+    return { pre: j(pre), post: j(post), pre_today: !!(pre && pre.at >= dayStart), post_today: !!(post && post.at >= dayStart), flags,
+      problems: open.map((p) => ({ id: p.id, reason: p.reason, notes: p.notes, at: new Date(p.at).toISOString() })) };
+  },
+  async call(fn, a) {
+    const d = this.load(); await new Promise((r) => setTimeout(r, 30));
+    const me = this.me(a.p_token);
+    if (fn === "mobile_sign_in") {
+      if ((a.p_company || "").trim().toLowerCase() !== d.company.slug) return { ok: false, error: "unknown_company" };
+      const p = d.people.find((x) => x.number === (a.p_number || "").trim());
+      if (!p || p.pin !== a.p_pin) return { ok: false, error: "wrong_pin" };
+      const t = "demo-" + Math.random().toString(36).slice(2); d.sessions[t] = p.id;
+      return { ok: true, token: t, name: p.name, company: d.company.name, expires_at: new Date(Date.now() + 14 * 3600000).toISOString() };
+    }
+    if (!me) return { ok: false, error: "signed_out" };
+    if (fn === "mobile_sign_out") { delete d.sessions[a.p_token]; return { ok: true }; }
+    if (fn === "mobile_change_pin") { if (a.p_old !== me.pin) return { ok: false, error: "wrong_pin" }; if (!/^\d{4,8}$/.test(a.p_new)) return { ok: false, error: "pin_needed" }; me.pin = a.p_new; return { ok: true }; }
+    if (fn === "mobile_home") return { ok: true, me: { id: me.id, name: me.name }, company: { name: d.company.name, logo_url: d.company.logo_url }, reasons: d.reasons,
+      vehicles: d.vehicles.map((v) => { const c = d.checklists.find((x) => x.id === v.checklist);
+        return { id: v.id, name: v.name, status: v.status, category: v.category, checked_out_by: v.holder && d.people.find((p) => p.id === v.holder)?.name, mine: v.holder === me.id,
+          checklist: { id: c.id, name: c.name, items: c.items }, ...this.state(v) }; }) };
+    if (fn === "mobile_upload_photo") { const id = "ph" + Math.random().toString(36).slice(2); d.photos[id] = me.id; return { ok: true, id }; }
+    const v = d.vehicles.find((x) => x.id === a.p_equipment); if (!v) return { ok: false, error: "unknown_vehicle" };
+    const own = (ids) => (ids || []).filter(Boolean).every((x) => d.photos[x] === me.id);
+    if (fn === "mobile_submit_inspection") {
+      const c = d.checklists.find((x) => x.id === v.checklist), out = []; let probs = 0;
+      for (const it of c.items) {
+        const r = (a.p_results || []).find((x) => x.item === it.id);
+        if (!r || typeof r.ok !== "boolean") return { ok: false, error: "unanswered", item: it.text };
+        if (!r.ok && !(r.note || "").trim()) return { ok: false, error: "note_needed", item: it.text };
+        if (!r.ok && !(r.photos || []).length) return { ok: false, error: "photo_needed", item: it.text };
+        if (!r.ok) probs++; out.push({ item: it.id, text: it.text, ok: r.ok, note: r.note || null, photos: r.photos || [] });
+      }
+      if (!own(out.flatMap((r) => r.photos).concat([a.p_oos_tag]))) return { ok: false, error: "bad_photo" };
+      const id = "i" + Date.now(); d.inspections.push({ id, vehicle: v.id, kind: a.p_kind, by: me.name, at: Date.now(), problems: probs, results: out });
+      out.filter((r) => !r.ok).forEach((r) => d.problems.push({ id: "p" + Math.random().toString(36).slice(2), vehicle: v.id, reason: (a.p_kind === "pre" ? "Pre-shift: " : "Post-shift: ") + r.text, notes: r.note, at: Date.now() }));
+      if (a.p_out_of_service) v.status = "maintenance";
+      return { ok: true, id, problems: probs };
+    }
+    if (fn === "mobile_report_problem") {
+      const reason = d.reasons.find((r) => r.id === a.p_reason)?.label || (a.p_text || "").trim();
+      if (!reason) return { ok: false, error: "reason_needed" };
+      if (!own((a.p_photos || []).concat([a.p_oos_tag]))) return { ok: false, error: "bad_photo" };
+      d.problems.push({ id: "p" + Date.now(), vehicle: v.id, reason, notes: a.p_notes || null, at: Date.now() });
+      if (a.p_out_of_service) v.status = "maintenance";
+      return { ok: true };
+    }
+    return { ok: false, error: "unknown_call" };
+  },
+};
+const server = () => (DEMO ? demo : live);
+
+/* ================= App state ================= */
+const S = {
+  session: store.get("sp.mobile.session"),          // { token, name, company, slug, expires_at }
+  company: params.get("c") || store.get("sp.mobile.company") || "",
+  wantVehicle: params.get("v"),                      // opened from a vehicle's QR label
+  view: "signin", home: null, vehicleId: null, form: null, err: "", busy: false,
+};
+if (S.session && Date.parse(S.session.expires_at) < Date.now()) { S.session = null; store.del("sp.mobile.session"); }
+const vehicle = (id = S.vehicleId) => S.home?.vehicles.find((v) => v.id === id);
+const ERR = {
+  unknown_company: "We don't know that company code. Check the link from your supervisor.",
+  wrong_pin: "That employee # and PIN don't match. Check both and try again. No phone PIN yet? Ask your supervisor to set one.",
+  no_pin: "You don't have a phone PIN yet. Ask your supervisor to set one for you.",
+  pin_locked: "Too many wrong tries. Wait 15 minutes, or ask your supervisor to reset your PIN.",
+  account_paused: "Your company's Sonoran Point account is paused right now.",
+  pin_needed: "PINs are 4 to 8 digits.",
+  unanswered: "Answer every item first.",
+  note_needed: "Say what's wrong for each problem.",
+  photo_needed: "Add a photo for each problem.",
+  reason_needed: "Pick what's wrong, or describe it.",
+  photo_too_big: "That photo is too big. Try again.",
+  too_many_photos: "Too many photos in the last hour. Try again later.",
+  not_a_photo: "That file isn't a photo.",
+  bad_photo: "One of the photos didn't upload. Remove it and add it again.",
+  unknown_vehicle: "That vehicle isn't available to you.",
+  offline: "No connection. Check your signal and try again.",
+};
+const errText = (r) => (ERR[r.error] || "Something went wrong. Try again.") + (r.item && ["unanswered", "note_needed", "photo_needed"].includes(r.error) ? ` (${r.item})` : "");
+
+async function call(fn, args) {
+  try {
+    const r = await server().call(fn, { ...args, ...(S.session && fn !== "mobile_sign_in" ? { p_token: S.session.token } : {}) });
+    if (r && r.error === "signed_out") { signedOut(); return r; }
+    return r || { ok: false, error: "bad_response" };
+  } catch (e) { return { ok: false, error: e instanceof NetError ? "offline" : "bad_response" }; }
+}
+function signedOut() {
+  S.session = null; store.del("sp.mobile.session"); S.home = null; S.view = "signin";
+  S.err = "You've been signed out. Sign in again."; render();
+}
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3200);
+}
+
+async function loadHome() {
+  const r = await call("mobile_home", {});
+  if (!r.ok) { if (r.error !== "signed_out") { S.err = errText(r); render(); } return false; }
+  S.home = r; return true;
+}
+async function start() {
+  if (!S.session) { S.view = "signin"; return render(); }
+  S.view = "loading"; render();
+  if (!(await loadHome())) return;
+  if (S.wantVehicle && vehicle(S.wantVehicle)) { S.vehicleId = S.wantVehicle; S.view = "vehicle"; }
+  else S.view = "home";
+  S.wantVehicle = null; render();
+}
+
+/* ================= Screens ================= */
+const FLAG = {
+  out_of_service: ["bad", "Out of service"], open_problems: ["warn", "Open problem"], out_without_pre: ["bad", "Out without a pre-shift"],
+  returned_without_post: ["warn", "Returned without a post-shift"], post_overdue: ["warn", "Post-shift not done"],
+};
+const flagsHtml = (v) => (v.flags || []).length ? `<div class="flags">${v.flags.map((f) => `<span class="chip ${FLAG[f]?.[0] || "warn"}">${esc(FLAG[f]?.[1] || f)}</span>`).join("")}</div>` : "";
+const statusChip = (v) => v.status === "maintenance" ? "" : v.checked_out_by ? `<span class="chip warn">Out with ${esc(v.mine ? "you" : v.checked_out_by)}</span>` : `<span class="chip ok">Ready</span>`;
+const doneLine = (i, word) => i ? `${esc(fmtTime(i.at))} · ${esc(i.by || "")}${i.problems ? ` · ${i.problems} problem${i.problems === 1 ? "" : "s"}` : ""}` : `<span class="muted">No ${word} yet</span>`;
+
+function topBar(title, back) {
+  return `<header class="top">${back ? `<button class="back" data-act="${back}">Back</button>` : ""}<h1>${esc(title)}</h1>
+    ${S.session && !back ? `<button class="menu" data-act="me" aria-label="Your account">${esc(S.session.name.split(" ")[0])}</button>` : ""}</header>`;
+}
+function vSignin() {
+  return `${topBar("Vehicle checks")}<main>
+    <div class="brand"><img src="brand/logo.png" alt="Sonoran Point" onerror="this.remove()"><p class="muted small">Sign in with your employee number and phone PIN.</p></div>
+    <form class="card" data-form="signin" novalidate>
+      ${S.company && params.get("c") ? `<input type="hidden" name="company" value="${esc(S.company)}">` : `<label class="lab">Company code<input class="field" name="company" autocapitalize="none" autocomplete="organization" value="${esc(S.company)}" required></label>`}
+      <label class="lab">Employee #<input class="field" name="number" autocapitalize="characters" autocomplete="username" inputmode="text" required></label>
+      <label class="lab">Phone PIN<input class="field" name="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" required></label>
+      <p class="err" role="alert">${esc(S.err)}</p>
+      <button class="btn primary block" ${S.busy ? "disabled" : ""}>Sign in</button>
+    </form>
+    <p class="muted small" style="text-align:center">No PIN yet? Ask your supervisor to set one on your employee page.</p></main>`;
+}
+function vHome() {
+  const H = S.home, vs = H.vehicles, needs = vs.filter((v) => (v.flags || []).length);
+  return `${topBar(H.company.name)}<main>
+    <h2>Hi ${esc(H.me.name.split(" ")[0])}</h2>
+    ${needs.length ? `<div class="note">${needs.length === 1 ? `${esc(needs[0].name)} needs attention.` : `${needs.length} vehicles need attention.`}</div>` : ""}
+    ${vs.length ? vs.map((v) => `<button class="card" data-act="open" data-id="${esc(v.id)}">
+        <div class="row"><h3>${esc(v.name)}</h3>${statusChip(v)}</div>
+        ${flagsHtml(v)}
+        <div class="today"><div><b>Pre-shift</b>${v.pre_today ? doneLine(v.pre) : `<span class="muted">Not today</span>`}</div>
+          <div><b>Post-shift</b>${v.post_today ? doneLine(v.post) : `<span class="muted">Not today</span>`}</div></div></button>`).join("")
+      : `<div class="card"><p>No vehicles are set up for inspections yet.</p><p class="muted small">A manager adds them on the dashboard under Vehicles.</p></div>`}
+    <p class="muted small" style="text-align:center">Tip: scan the QR label on a vehicle to open it here.</p></main>`;
+}
+function vVehicle() {
+  const v = vehicle(); if (!v) { S.view = "home"; return vHome(); }
+  return `${topBar(v.name, "home")}<main>
+    <div class="row"><h2>${esc(v.name)}</h2>${statusChip(v)}</div>
+    ${flagsHtml(v)}
+    ${v.status === "maintenance" ? `<div class="note">This vehicle is out of service. Don't use it until a supervisor puts it back in service.</div>` : ""}
+    <div class="card"><div class="today"><div><b>Last pre-shift</b>${doneLine(v.pre, "pre-shift")}</div><div><b>Last post-shift</b>${doneLine(v.post, "post-shift")}</div></div></div>
+    <div class="actions">
+      <button class="btn primary block" data-act="inspect" data-kind="pre">Pre-shift inspection</button>
+      <button class="btn block" data-act="inspect" data-kind="post">Post-shift inspection</button>
+      <button class="btn danger block" data-act="report">Report a problem</button>
+    </div>
+    ${(v.problems || []).length ? `<div class="card"><h3>Open problems</h3>${v.problems.map((p) => `<div><b>${esc(p.reason)}</b><p class="muted small">${esc(fmtTime(p.at))}${p.notes ? ` · ${esc(p.notes)}` : ""}</p></div>`).join("")}
+      <p class="muted small">A supervisor clears these on the dashboard once they're fixed.</p></div>` : ""}</main>`;
+}
+function photosHtml(key, list) {
+  return `<div class="photos">${list.map((p, i) => `<span class="thumb ${p.id ? "" : "busy"}"><img src="${esc(p.url)}" alt="Photo ${i + 1}"><button type="button" data-act="rmPhoto" data-key="${esc(key)}" data-i="${i}" aria-label="Remove photo ${i + 1}">×</button></span>`).join("")}
+    <label class="btn addphoto">Add photo<input type="file" accept="image/*" capture="environment" data-photo="${esc(key)}" multiple></label></div>`;
+}
+function oosHtml(f) {
+  return `<div class="card">
+    <label class="switch"><input type="checkbox" data-act-change="oos" ${f.oos ? "checked" : ""}><span>Take it out of service<small>Nobody should use it until it's fixed. Your supervisor is alerted.</small></span></label>
+    ${f.oos ? `<div><p class="small" style="font-weight:700;margin-bottom:6px">Out-of-service tag</p><p class="muted small" style="margin-bottom:8px">Optional: a photo of the OOS tag you hung on it.</p>
+      ${f.tag ? `<div class="photos"><span class="thumb ${f.tag.id ? "" : "busy"}"><img src="${esc(f.tag.url)}" alt="Out-of-service tag"><button type="button" data-act="rmTag" aria-label="Remove tag photo">×</button></span></div>`
+        : `<label class="btn addphoto">Add tag photo<input type="file" accept="image/*" capture="environment" data-photo="tag"></label>`}</div>` : ""}</div>`;
+}
+function vInspect() {
+  const v = vehicle(), f = S.form, items = v.checklist?.items || [];
+  const answered = items.filter((it) => typeof f.answers[it.id]?.ok === "boolean").length, bad = items.filter((it) => f.answers[it.id]?.ok === false).length;
+  return `${topBar((f.kind === "pre" ? "Pre-shift" : "Post-shift") + " · " + v.name, "vehicle")}<main>
+    <p class="muted small">${esc(v.checklist?.name || "")} · ${answered} of ${items.length} checked${bad ? ` · ${bad} problem${bad === 1 ? "" : "s"}` : ""}</p>
+    ${f.kind === "pre" && v.status === "maintenance" ? `<div class="note">This vehicle is out of service.</div>` : ""}
+    <div class="actions"><button class="btn block" type="button" data-act="allOk">Mark the rest OK</button></div>
+    ${items.map((it) => { const a = f.answers[it.id] || {}; return `<div class="item ${a.ok === false ? "bad" : ""}" data-item="${esc(it.id)}">
+      <p class="q">${esc(it.text)}</p>
+      <div class="seg" role="group" aria-label="${esc(it.text)}"><button type="button" class="okb ${a.ok === true ? "on" : ""}" data-act="answer" data-item="${esc(it.id)}" data-ok="1" aria-pressed="${a.ok === true}">OK</button>
+        <button type="button" class="badb ${a.ok === false ? "on" : ""}" data-act="answer" data-item="${esc(it.id)}" data-ok="0" aria-pressed="${a.ok === false}">Problem</button></div>
+      ${a.ok === false ? `<label class="lab">What's wrong?<textarea class="field" data-note="${esc(it.id)}" maxlength="500" placeholder="For example: valve drips when closed">${esc(a.note || "")}</textarea></label>${photosHtml(it.id, a.photos || [])}` : ""}
+    </div>`; }).join("")}
+    ${oosHtml(f)}
+    <label class="lab">Anything else? <span class="muted small" style="font-weight:400">Optional</span><textarea class="field" data-extra maxlength="1000">${esc(f.notes || "")}</textarea></label>
+    <p class="err" role="alert">${esc(S.err)}</p>
+    <button class="btn primary block" data-act="submitInspect" ${S.busy ? "disabled" : ""}>Submit ${f.kind === "pre" ? "pre-shift" : "post-shift"}</button></main>`;
+}
+function vReport() {
+  const v = vehicle(), f = S.form, reasons = S.home.reasons || [];
+  return `${topBar("Report a problem · " + v.name, "vehicle")}<main>
+    <label class="lab">What's wrong?<select class="field" data-reason><option value="">Choose one</option>${reasons.map((r) => `<option value="${esc(r.id)}" ${f.reason === r.id ? "selected" : ""}>${esc(r.label)}</option>`).join("")}<option value="other" ${f.reason === "other" ? "selected" : ""}>Something else</option></select></label>
+    ${f.reason === "other" ? `<label class="lab">Describe it<input class="field" data-text maxlength="200" value="${esc(f.text || "")}" placeholder="For example: mirror cracked"></label>` : ""}
+    <label class="lab">Details <span class="muted small" style="font-weight:400">What happened, where, when</span><textarea class="field" data-notes maxlength="500">${esc(f.notes || "")}</textarea></label>
+    <div class="card"><h3>Photos</h3><p class="muted small">Optional, but they help whoever fixes it.</p>${photosHtml("report", f.photos)}</div>
+    ${oosHtml(f)}
+    <p class="err" role="alert">${esc(S.err)}</p>
+    <button class="btn primary block" data-act="submitReport" ${S.busy ? "disabled" : ""}>Send report</button></main>`;
+}
+function vMe() {
+  return `${topBar("Your account", S.home ? "home" : null)}<main>
+    <div class="card"><h3>${esc(S.session.name)}</h3><p class="muted small">${esc(S.session.company)}</p></div>
+    <form class="card" data-form="pin" novalidate><h3>Change your phone PIN</h3>
+      <label class="lab">Current PIN<input class="field" name="old" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password"></label>
+      <label class="lab">New PIN<input class="field" name="new" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>
+      <p class="err" role="alert">${esc(S.err)}</p><button class="btn primary block">Change PIN</button></form>
+    <button class="btn block" data-act="signout">Sign out</button>
+    <p class="muted small" style="text-align:center">Vehicle checks ${VERSION}${DEMO ? " · demo" : ""}</p></main>`;
+}
+function render() {
+  keepTyping();   // never lose what someone typed when the screen redraws (a photo finishing, a toggle)
+  const views = { signin: vSignin, home: vHome, vehicle: vVehicle, inspect: vInspect, report: vReport, me: vMe,
+    loading: () => `${topBar("Vehicle checks")}<main><p class="muted">Loading…</p></main>` };
+  $("#app").innerHTML = (views[S.view] || vSignin)();
+}
+
+/* ================= Photos ================= */
+// Shrink to at most 1600 px on the long side as a JPEG, so uploads are quick on a weak signal.
+async function shrink(file) {
+  try {
+    const bmp = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.72)); if (!blob) throw 0;
+    return blob;
+  } catch { return file; }
+}
+const toBase64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = rej; r.readAsDataURL(blob); });
+function photoList(key) {
+  if (key === "report") return S.form.photos;
+  const a = (S.form.answers[key] ||= {}); return (a.photos ||= []);
+}
+// Upload one photo; it shows straight away and gets its id when the upload finishes.
+async function addPhoto(key, blob) {
+  const entry = { url: (URL.createObjectURL?.(blob)) || "", id: null };
+  if (key === "tag") S.form.tag = entry; else photoList(key).push(entry);
+  render();
+  const small = await shrink(blob), mime = ["image/png", "image/webp"].includes(small.type) ? small.type : "image/jpeg";
+  const r = await call("mobile_upload_photo", { p_data: await toBase64(small), p_mime: mime });
+  if (!r.ok) {
+    if (key === "tag") S.form.tag = null; else { const l = photoList(key), i = l.indexOf(entry); if (i >= 0) l.splice(i, 1); }
+    S.err = errText(r); return render();
+  }
+  entry.id = r.id; render();
+}
+function keepTyping() {   // copy what's typed into state before a redraw
+  if (!S.form) return;
+  document.querySelectorAll("[data-note]").forEach((t) => { (S.form.answers[t.dataset.note] ||= {}).note = t.value; });
+  const x = $("[data-extra]"), n = $("[data-notes]"), tx = $("[data-text]");
+  if (x) S.form.notes = x.value; if (n) S.form.notes = n.value; if (tx) S.form.text = tx.value;
+}
+
+/* ================= Actions ================= */
+document.addEventListener("click", async (ev) => {
+  const t = ev.target.closest("[data-act]"); if (!t) return;
+  const a = t.dataset.act; keepTyping();
+  if (a === "home") { S.view = "home"; S.form = null; S.err = ""; await loadHome(); return render(); }
+  if (a === "vehicle") { S.view = "vehicle"; S.form = null; S.err = ""; return render(); }
+  if (a === "open") { S.vehicleId = t.dataset.id; S.view = "vehicle"; S.err = ""; return render(); }
+  if (a === "me") { S.view = "me"; S.err = ""; return render(); }
+  if (a === "inspect") { S.form = { kind: t.dataset.kind, answers: {}, oos: false, tag: null, notes: "" }; S.view = "inspect"; S.err = ""; render(); return scrollTo(0, 0); }
+  if (a === "report") { S.form = { reason: "", text: "", notes: "", photos: [], oos: false, tag: null }; S.view = "report"; S.err = ""; render(); return scrollTo(0, 0); }
+  if (a === "answer") {
+    const id = t.dataset.item, ok = t.dataset.ok === "1"; const ans = (S.form.answers[id] ||= {}); ans.ok = ok;
+    S.err = ""; render();
+    if (!ok) $(`[data-note="${CSS.escape(id)}"]`)?.focus();
+    return;
+  }
+  if (a === "allOk") { (vehicle().checklist?.items || []).forEach((it) => { const x = (S.form.answers[it.id] ||= {}); if (typeof x.ok !== "boolean") x.ok = true; }); return render(); }
+  if (a === "rmPhoto") { photoList(t.dataset.key).splice(+t.dataset.i, 1); return render(); }
+  if (a === "rmTag") { S.form.tag = null; return render(); }
+  if (a === "submitInspect") return submitInspect();
+  if (a === "submitReport") return submitReport();
+  if (a === "signout") { await call("mobile_sign_out", {}); S.session = null; store.del("sp.mobile.session"); S.home = null; S.view = "signin"; S.err = ""; return render(); }
+});
+document.addEventListener("change", (ev) => {
+  const t = ev.target;
+  if (t.dataset.photo) { const key = t.dataset.photo; [...(t.files || [])].forEach((f) => addPhoto(key, f)); return; }
+  if (t.dataset.actChange === "oos") { keepTyping(); S.form.oos = t.checked; if (!t.checked) S.form.tag = null; return render(); }
+  if (t.dataset.reason !== undefined) { keepTyping(); S.form.reason = t.value; S.err = ""; return render(); }
+});
+document.addEventListener("submit", async (ev) => {
+  ev.preventDefault(); const f = ev.target, d = Object.fromEntries(new FormData(f));
+  if (f.dataset.form === "signin") {
+    const company = (d.company || "").trim().toLowerCase();
+    if (!company || !d.number?.trim() || !d.pin) { S.err = "Fill in all the boxes."; return render(); }
+    S.busy = true; S.err = ""; render();
+    const r = await call("mobile_sign_in", { p_company: company, p_number: d.number.trim(), p_pin: d.pin }); S.busy = false;
+    if (!r.ok) { S.err = errText(r); return render(); }
+    S.session = { token: r.token, name: r.name, company: r.company, slug: company, expires_at: r.expires_at };
+    store.set("sp.mobile.session", S.session); store.set("sp.mobile.company", company); S.company = company;
+    return start();
+  }
+  if (f.dataset.form === "pin") {
+    const r = await call("mobile_change_pin", { p_old: d.old, p_new: d.new });
+    if (!r.ok) { S.err = errText(r); return render(); }
+    S.err = ""; toast("PIN changed"); f.reset();
+  }
+});
+async function submitInspect() {
+  const v = vehicle(), f = S.form, items = v.checklist?.items || [];
+  if (f.oos && f.tag && !f.tag.id || items.some((it) => (f.answers[it.id]?.photos || []).some((p) => !p.id))) { S.err = "Wait for the photos to finish uploading."; return render(); }
+  const results = items.map((it) => { const a = f.answers[it.id] || {}; return { item: it.id, ok: a.ok, note: (a.note || "").trim() || null, photos: (a.photos || []).map((p) => p.id) }; });
+  // Same checks as the server, so problems are pointed out without a round trip.
+  const miss = items.find((it) => typeof f.answers[it.id]?.ok !== "boolean");
+  if (miss) { S.err = errText({ error: "unanswered", item: miss.text }); render(); return $(`[data-item="${CSS.escape(miss.id)}"]`)?.scrollIntoView?.({ block: "center" }); }
+  const r0 = results.find((r) => r.ok === false && !r.note) || results.find((r) => r.ok === false && !r.photos.length);
+  if (r0) { S.err = errText({ error: r0.note ? "photo_needed" : "note_needed", item: items.find((i) => i.id === r0.item).text }); render(); return $(`[data-item="${CSS.escape(r0.item)}"]`)?.scrollIntoView?.({ block: "center" }); }
+  S.busy = true; S.err = ""; render();
+  const r = await call("mobile_submit_inspection", { p_equipment: v.id, p_kind: f.kind, p_results: results, p_out_of_service: !!f.oos, p_oos_tag: f.oos ? f.tag?.id || null : null, p_notes: (f.notes || "").trim() || null });
+  S.busy = false;
+  if (!r.ok) { S.err = errText(r); return render(); }
+  S.form = null; await loadHome(); S.view = "vehicle"; render(); scrollTo(0, 0);
+  toast(`${f.kind === "pre" ? "Pre-shift" : "Post-shift"} saved${r.problems ? ` with ${r.problems} problem${r.problems === 1 ? "" : "s"}` : ": all OK"}${f.oos ? ". Out of service." : ""}`);
+}
+async function submitReport() {
+  const v = vehicle(), f = S.form;
+  if (!f.reason || (f.reason === "other" && !(f.text || "").trim())) { S.err = ERR.reason_needed; return render(); }
+  if (f.photos.some((p) => !p.id) || (f.oos && f.tag && !f.tag.id)) { S.err = "Wait for the photos to finish uploading."; return render(); }
+  S.busy = true; S.err = ""; render();
+  const r = await call("mobile_report_problem", { p_equipment: v.id, p_reason: f.reason === "other" ? null : f.reason, p_text: f.reason === "other" ? f.text.trim() : null,
+    p_notes: (f.notes || "").trim() || null, p_photos: f.photos.map((p) => p.id), p_out_of_service: !!f.oos, p_oos_tag: f.oos ? f.tag?.id || null : null });
+  S.busy = false;
+  if (!r.ok) { S.err = errText(r); return render(); }
+  S.form = null; await loadHome(); S.view = "vehicle"; render(); scrollTo(0, 0);
+  toast(`Problem reported${f.oos ? ". Out of service." : ""}`);
+}
+// Coming back to the app (or after a while open) refreshes what's shown.
+document.addEventListener("visibilitychange", async () => { if (!document.hidden && S.session && ["home", "vehicle"].includes(S.view)) { if (await loadHome()) render(); } });
+start();
+</script>
