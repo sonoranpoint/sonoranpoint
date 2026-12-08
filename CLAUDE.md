@@ -18,7 +18,7 @@ See README.md for the full product description.
   `private.contact_requests` and emailed to every operator with reply-to = sender. The try station clears its own storage on every visit.
   `site/security/` explains how data is protected (keep it true when security changes); `/.well-known/security.txt` (expires 2027-11-11).
 - `deploy/build.py` — builds `deploy/dist/{app,console,station,site}`; `deploy/email-templates/` — Supabase auth emails
-- `mobile/mobile.html` — the phone app (vehicle inspections), app.sonoranpoint.com/m/ (demo built in; `?demo`, file://, `SP_DEMO`)
+- `mobile/mobile.html` — the phone app, called POI in all copy (vehicle inspections); company code = the org's short ID (slug), app.sonoranpoint.com/m/ (demo built in; `?demo`, file://, `SP_DEMO`)
 - `tests/run.sh` — runs everything; `tests/ui/` — jsdom screen tests
 - `ROADMAP.md` — the to-do list (planned modules and open questions)
 

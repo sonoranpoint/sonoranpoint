@@ -1,7 +1,7 @@
-<title>Vehicle checks · Sonoran Point</title>
+<title>POI · Sonoran Point</title>
 <meta name="theme-color" content="#071a36">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Vehicle checks">
+<meta name="apple-mobile-web-app-title" content="POI">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -210,7 +210,7 @@ const S = {
 if (S.session && Date.parse(S.session.expires_at) < Date.now()) { S.session = null; store.del("sp.mobile.session"); }
 const vehicle = (id = S.vehicleId) => S.home?.vehicles.find((v) => v.id === id);
 const ERR = {
-  unknown_company: "We don't know that company code. Check the link from your supervisor.",
+  unknown_company: "We don't know that company code. Ask your supervisor for it, or scan the QR label on a vehicle.",
   wrong_pin: "That employee # and PIN don't match. Check both and try again. No phone PIN yet? Ask your supervisor to set one.",
   no_pin: "You don't have a phone PIN yet. Ask your supervisor to set one for you.",
   pin_locked: "Too many wrong tries. Wait 15 minutes, or ask your supervisor to reset your PIN.",
@@ -273,7 +273,7 @@ function topBar(title, back) {
     ${S.session && !back ? `<button class="menu" data-act="me" aria-label="Your account">${esc(S.session.name.split(" ")[0])}</button>` : ""}</header>`;
 }
 function vSignin() {
-  return `${topBar("Vehicle checks")}<main>
+  return `${topBar("POI")}<main>
     <div class="brand"><img src="brand/logo.png" alt="Sonoran Point" onerror="this.remove()"><p class="muted small">Sign in with your employee number and phone PIN.</p></div>
     <form class="card" data-form="signin" novalidate>
       ${S.company && params.get("c") ? `<input type="hidden" name="company" value="${esc(S.company)}">` : `<label class="lab">Company code<input class="field" name="company" autocapitalize="none" autocomplete="organization" value="${esc(S.company)}" required></label>`}
@@ -360,12 +360,12 @@ function vMe() {
       <label class="lab">New PIN<input class="field" name="new" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>
       <p class="err" role="alert">${esc(S.err)}</p><button class="btn primary block">Change PIN</button></form>
     <button class="btn block" data-act="signout">Sign out</button>
-    <p class="muted small" style="text-align:center">Vehicle checks ${VERSION}${DEMO ? " · demo" : ""}</p></main>`;
+    <p class="muted small" style="text-align:center">POI ${VERSION}${DEMO ? " · demo" : ""}</p></main>`;
 }
 function render() {
   keepTyping();   // never lose what someone typed when the screen redraws (a photo finishing, a toggle)
   const views = { signin: vSignin, home: vHome, vehicle: vVehicle, inspect: vInspect, report: vReport, me: vMe,
-    loading: () => `${topBar("Vehicle checks")}<main><p class="muted">Loading…</p></main>` };
+    loading: () => `${topBar("POI")}<main><p class="muted">Loading…</p></main>` };
   $("#app").innerHTML = (views[S.view] || vSignin)();
 }
 

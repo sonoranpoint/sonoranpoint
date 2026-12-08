@@ -1857,7 +1857,7 @@ function vPreview() {
     <section class="panel"><div class="qstats"><div><b>${on}/${live.filter((s) => s.activated_at).length}</b><small>Online</small></div><div><b>${c.usage.employees}</b><small>People</small></div><div><b>${c.usage.equipment}</b><small>Equipment</small></div><div><b>${c.usage.taps7d.toLocaleString()}</b><small>Taps, 7 days</small></div></div></section>
     <section class="panel"><div class="panel-h"><h2>Company</h2></div><div class="panel-b"><dl class="kv">
       <dt>Contact</dt><dd>${esc(c.contact_name || "—")}</dd><dt>Email</dt><dd>${c.contact_email ? `<a href="mailto:${esc(c.contact_email)}" style="color:var(--t-blue)">${esc(c.contact_email)}</a>` : "—"}</dd>
-      <dt>Phone</dt><dd>${esc(c.contact_phone || "—")}</dd><dt>Short ID</dt><dd class="mono">${esc(c.slug)}</dd><dt>Customer since</dt><dd>${esc(fmtDate(c.created))}</dd>
+      <dt>Phone</dt><dd>${esc(c.contact_phone || "—")}</dd><dt>Short ID (company code)</dt><dd class="mono">${esc(c.slug)}</dd><dt>Customer since</dt><dd>${esc(fmtDate(c.created))}</dd>
       <dt>Admin</dt><dd>${owner ? "Signed in" : !nobodyIn(c) ? `<span class="muted">None: run by ${esc(ctWord(c).one.toLowerCase())} leads</span>` : c.invites.length ? `Invite sent to ${esc(c.invites[0].email)}` : "Not invited yet"}</dd></dl></div></section>
     <section class="panel"><div class="panel-h"><h2>Plan and status</h2></div><div class="panel-b"><dl class="kv">
       <dt>Plan</dt><dd>${planChip(c.plan)}</dd><dt>Status</dt><dd>${statusDot(c.status)}</dd>
@@ -2140,7 +2140,7 @@ function vNew() {
     ${S.fromRequest && api.request(S.fromRequest) ? `<div class="infobox">Filled in from <a href="#request/${S.fromRequest}" style="color:var(--brand-text)">${esc(api.request(S.fromRequest).name)}'s request</a>. When you create the customer, the request is marked won and linked to them.</div>` : ""}
     <form data-form="new" class="cols" novalidate><div class="stack">
       ${sec(1, "Company", `<label class="full">Company name<input class="field" name="name" required maxlength="80" value="${esc(f.name)}" placeholder="Desert Ground Handling" data-new="name"></label>
-        <label>Short ID<small>Letters, numbers, dashes. Used in support and links.</small><input class="field mono" name="slug" maxlength="40" value="${esc(f.slug)}" data-new="slug" placeholder="desertground"></label>
+        <label>Short ID<small>Letters, numbers, dashes. Used in support and links, and as the company code for the POI phone app. Can't be changed later.</small><input class="field mono" name="slug" maxlength="40" value="${esc(f.slug)}" data-new="slug" placeholder="desertground"></label>
         <label>Time zone<small>Shift times and due times use this</small><select class="field" name="timezone" data-new="timezone">${tzs.map((t) => `<option ${f.timezone === t ? "selected" : ""}>${t}</option>`).join("")}</select></label>`)}
       ${sec(2, "Look", `<label>Main color<span class="colorrow"><input type="color" data-pair="primary" value="${esc(hex(f.primary) ? f.primary : "#0B2350")}" aria-label="Pick main color"><input class="field" name="primary" value="${esc(f.primary)}" maxlength="7" data-new="primary"></span></label>
         <input type="hidden" name="accent" value="${esc(f.accent)}">

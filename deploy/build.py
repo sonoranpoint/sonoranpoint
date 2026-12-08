@@ -51,13 +51,13 @@ def build():
         (out / "brand").mkdir()
         for f in ["logo.png", "logo@2x.png", "logo-light.png", "logo-light@2x.png", "mark-64.png", "mark-180.png", "mark-512.png", "favicon.ico", "apple-touch-icon.png", "app-icon-512.png"]:
             shutil.copy(ROOT / "brand" / f, out / "brand" / f)
-    # The phone app (vehicle checks), at app.sonoranpoint.com/m/: its own page, brand files and home-screen manifest.
+    # The phone app (POI), at app.sonoranpoint.com/m/: its own page, brand files and home-screen manifest.
     m = DIST / "app" / "m"; (m / "brand").mkdir(parents=True)
     (m / "index.html").write_text(page(ROOT / "mobile" / "mobile.html"))
     for f in ["logo.png", "logo@2x.png", "mark-64.png", "mark-180.png", "mark-512.png", "favicon.ico", "apple-touch-icon.png", "app-icon-512.png"]:
         shutil.copy(ROOT / "brand" / f, m / "brand" / f)
     (m / "manifest.webmanifest").write_text(json.dumps({
-        "name": "Vehicle checks", "short_name": "Vehicle checks", "start_url": "./", "scope": "./", "display": "standalone",
+        "name": "POI", "short_name": "POI", "start_url": "./", "scope": "./", "display": "standalone",
         "background_color": "#071a36", "theme_color": "#071a36",
         "icons": [{"src": "brand/mark-180.png", "sizes": "180x180", "type": "image/png"}, {"src": "brand/app-icon-512.png", "sizes": "512x512", "type": "image/png"}]}, indent=2))
     st = DIST / "station"; st.mkdir(parents=True)
