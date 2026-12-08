@@ -36,21 +36,42 @@ const access = () => doc.querySelector('.drawer select[name=access]');
   E("S.drawer = null; renderLayer()");
   doc.querySelector('[data-act="vPick"][data-id=""]').click(); await sleep(20);
   // Checklists
-  check(/Lav truck POI/.test(main()) && /6 items · Lav truck 1, Lav truck 2/.test(main()), "checklists say how many items and which vehicles use them");
+  check(/Lav truck POI/.test(main()) && /6 steps · Lav truck 1, Lav truck 2/.test(main()), "checklists say how many steps and which vehicles use them");
   doc.querySelector('[data-open="checklistForm:"]').click(); await sleep(30);
-  await submit('[data-form="checklist:"]', { name: "Tug check", items: "" });
-  check(/at least one thing to check/.test(drawer()), "a checklist needs items");
-  const f = doc.querySelector('[data-form="checklist:"]'); f.elements.items.value = "Tires\nLights\n\nHitch pin";
-  [...f.querySelectorAll('[name=vehicles]')].find((x) => E(`eqOf('${x.value}').name`) === "Battery 01").checked = true;
+  await submit('[data-form="checklist:"]', { name: "Tug check" });
+  check(/at least one thing to check/.test(drawer()), "a checklist needs steps");
+  const ckf = () => doc.querySelector(".drawer form"), act = async (sel) => { doc.querySelector(".drawer " + sel).click(); await sleep(30); };
+  ckf().elements.ck_paste.value = "Tires: no cuts or bulges, tread showing\nLights\n\nHitch pin: pin and clip in place";
+  await act('[data-act="ckPaste"]');
+  const vals = (n) => [...ckf().querySelectorAll(`[name=${n}]`)].map((x) => x.value);
+  check(vals("ck_text").join() === "Tires,Lights,Hitch pin" && vals("ck_hint")[0] === "no cuts or bulges, tread showing" && vals("ck_hint")[1] === ""
+        && ckf().elements.name.value === "Tug check", "paste a list: a colon splits what to check from what to look for (and the name is kept)", vals("ck_text").join());
+  await act('[data-act="ckAdd"]');
+  const last = [...ckf().querySelectorAll("[name=ck_text]")].pop(); last.value = "Seat belt"; [...ckf().querySelectorAll("[name=ck_hint]")].pop().value = "Clicks in and pulls out";
+  check(doc.activeElement === last, "add a step puts you in it");
+  await act('[data-act="ckMove"][data-i="3"][data-d="-1"]');
+  check(vals("ck_text").join() === "Tires,Lights,Seat belt,Hitch pin" && vals("ck_hint")[2] === "Clicks in and pulls out", "move a step up, with its description");
+  await act('[data-act="ckDel"][data-i="1"]');
+  check(vals("ck_text").join() === "Tires,Seat belt,Hitch pin", "remove a step");
+  [...ckf().querySelectorAll("[name=ck_text]")][1].value = "";
   await submit('[data-form="checklist:"]', {});
-  check(E("DB.checklists.find(c => c.name === 'Tug check').items.map(i => i.text).join()") === "Tires,Lights,Hitch pin" && E("eqOf('c3-1').checklist") === E("DB.checklists.find(c => c.name === 'Tug check').id"),
-        "add a checklist (one item per line) and pick the vehicles that use it");
+  check(/Step 2 needs to say what to check/.test(drawer()) && vals("ck_hint")[1] === "Clicks in and pulls out", "a step with only a description is pointed out (nothing lost)");
+  [...ckf().querySelectorAll("[name=ck_text]")][1].value = "Seat belt";
+  [...ckf().querySelectorAll('[name=vehicles]')].find((x) => E(`eqOf('${x.value}').name`) === "Battery 01").checked = true;
+  await submit('[data-form="checklist:"]', {});
+  check(E("JSON.stringify(DB.checklists.find(c => c.name === 'Tug check').items.map(i => [i.text, i.hint || '']))") === JSON.stringify([["Tires", "no cuts or bulges, tread showing"], ["Seat belt", "Clicks in and pulls out"], ["Hitch pin", "pin and clip in place"]])
+        && E("eqOf('c3-1').checklist") === E("DB.checklists.find(c => c.name === 'Tug check').id"), "add a checklist with what to look for, and pick the vehicles that use it");
   check(doc.querySelectorAll(".vcard").length === 4, "that makes it a vehicle");
   const lav = E("DB.checklists[0].id"), oldIds = E("DB.checklists[0].items.map(i => i.id).join()");
   doc.querySelector(`[data-open="checklistForm:${lav}"]`).click(); await sleep(30);
-  const f2 = doc.querySelector(`[data-form="checklist:${lav}"]`); f2.elements.items.value = f2.elements.items.value + "\nFire extinguisher";
+  check(vals("ck_hint")[0].startsWith("No cuts") && vals("ck_text").length === 6, "editing shows each step with what to look for");
+  [...ckf().querySelectorAll("[name=ck_text]")][0].value = "Tires, wheels and lug nuts";
+  await act('[data-act="ckAdd"]'); [...ckf().querySelectorAll("[name=ck_text]")].pop().value = "Fire extinguisher";
+  await act('[data-act="ckMove"][data-i="5"][data-d="-1"]');
   await submit(`[data-form="checklist:${lav}"]`, {});
-  check(E("DB.checklists[0].items.length") === 7 && E("DB.checklists[0].items.slice(0, 6).map(i => i.id).join()") === oldIds, "editing keeps the items that stayed the same (history still lines up)");
+  const ids = E("DB.checklists[0].items.map(i => i.id)");
+  check(E("DB.checklists[0].items.length") === 7 && [ids[0], ids[1], ids[2], ids[3], ids[5], ids[4]].join() === oldIds && E("DB.checklists[0].items[0].text") === "Tires, wheels and lug nuts",
+        "editing keeps each step's id even when it's reworded or moved (history still lines up)", ids.join() + " / " + oldIds);
   // QR labels
   dom.window.print = () => { E("window.__printed = document.querySelectorAll('#printRoot .qrlabel').length"); };
   dom.window.qrcode = (t, e) => { const o = { addData() {}, make() {}, getModuleCount: () => 21, isDark: () => false }; return o; };

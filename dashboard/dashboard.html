@@ -352,6 +352,17 @@ label.btn { cursor: pointer; } label.btn.disabled { opacity: .55; cursor: defaul
 .pgone { font-size: 12.5px; color: var(--muted); }
 .vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .vcard { text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; font: inherit; color: inherit; }
+.cksteps { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.cksteps legend { font-weight: 700; font-size: 13.5px; margin-bottom: 4px; padding: 0; }
+.cksteps legend small { display: block; font-weight: 400; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.ckrow { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.ckn { width: 24px; height: 24px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); font-weight: 800; font-size: 12.5px; display: grid; place-items: center; margin-top: 8px; }
+.ckf { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ckf input { font-weight: 700; }
+.ckf textarea { min-height: 0; font-size: 13.5px; }
+.ckb { display: flex; flex-direction: column; gap: 4px; }
+.ckb .btn { min-width: 30px; padding: 2px 6px; }
+.ckpaste summary { cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--brand); }
 .vcard.on { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand-soft); }
 .vcard h3 { margin: 0; font-size: 16px; }
 .vtoday { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 13px; }
@@ -854,10 +865,12 @@ function buildDemo() {
   employees.forEach((e, i) => { if (e.role === "employee") e.contract = ["dbw", "ubw", "daw"][i % 3]; });
   equipment.forEach((q) => { q.contract = { c1: "dbw", c2: "dbw", c3: "ubw", c4: "ubw", c5: "daw", c6: "uaw" }[q.cat] || null; });
   // Vehicles (migration 46): equipment with an inspection checklist, inspected from the phone app.
-  const nw = !!window.SP_DEMO, ckItems = (l) => l.map(([id, text]) => ({ id, text }));
+  const nw = !!window.SP_DEMO, ckItems = (l) => l.map(([id, text, hint]) => (hint ? { id, text, hint } : { id, text }));
   const checklists = [
-    { id: "ck1", name: nw ? "Box truck daily check" : "Lav truck POI", contract: "dbw", items: ckItems([["tires", "Tires and wheels: no damage, enough air"], ["lights", "Lights, beacon and horn work"],
-      ["brakes", "Brakes and parking brake"], ["hose", "Hoses, valves and caps: no leaks"], ["tank", "Waste tank and blue-water tank secure"], ["body", "Body, mirrors and glass: no new damage"]]) },
+    { id: "ck1", name: nw ? "Box truck daily check" : "Lav truck POI", contract: "dbw", items: ckItems([["tires", "Tires and wheels", "No cuts, bulges or flat spots. Tread showing. All lug nuts there."],
+      ["lights", "Lights, beacon and horn", "Headlights, brake lights and the beacon come on. Horn sounds."], ["brakes", "Brakes and parking brake", "Pedal feels firm. Parking brake holds on a slope."],
+      ["hose", "Hoses, valves and caps", "No cracks or drips. Caps are on and the valve closes all the way."], ["tank", "Waste tank and blue-water tank", "Both tanks strapped down, lids shut, no leaks underneath."],
+      ["body", "Body, mirrors and glass", "Walk all the way around. Look for new dents, scrapes or cracked glass."]]) },
     { id: "ck2", name: nw ? "Van daily check" : "Van POI", contract: "dbw", items: ckItems([["tires", "Tires and wheels"], ["lights", "Lights and indicators"], ["brakes", "Brakes"],
       ["fuel", "Fuel at least a quarter tank"], ["body", "Body and glass: no new damage"]]) }];
   categories.push({ id: "c7", name: nw ? "Trucks" : "Vehicles", rule: "none", hours: null, extended: null, sort: 7 });
@@ -1382,13 +1395,17 @@ const api = {
   /* checklists insert / update + equipment.checklist_id for the vehicles that use it */
   saveChecklist(id, d) {
     if (!has("equipment")) return { ok: false, error: "Ask a manager or admin to change checklists." };
-    const name = (d.name || "").trim(), lines = (d.items || "").split("\n").map((x) => x.trim()).filter(Boolean);
+    // d.rows: [{id, text, hint}] from the form (or d.items: plain lines). A step with only a description is a mistake, not a blank.
+    const rows = (d.rows || ckFromLines(d.items)).map((r) => ({ id: r.id || "", text: String(r.text || "").trim(), hint: String(r.hint || "").trim() }));
+    const name = (d.name || "").trim(), lines = rows.filter((r) => r.text || r.hint);
     if (!name || name.length > 60) return { ok: false, error: "Give it a name (up to 60 characters)." };
-    if (!lines.length) return { ok: false, error: "Add at least one thing to check, one per line." };
-    if (lines.length > 80 || lines.some((x) => x.length > 200)) return { ok: false, error: "Up to 80 items of up to 200 characters each." };
+    if (!lines.length) return { ok: false, error: "Add at least one thing to check." };
+    const blank = lines.findIndex((r) => !r.text); if (blank >= 0) return { ok: false, error: `Step ${blank + 1} needs to say what to check.` };
+    if (lines.length > 80 || lines.some((r) => r.text.length > 200 || r.hint.length > 500)) return { ok: false, error: "Up to 80 steps; each up to 200 characters, and what to look for up to 500." };
     const c0 = id ? checklistOf(id) : null, used = new Set();
-    // Keep each item's id when its text stays, so past inspections still line up.
-    const items = lines.map((text) => { const old = c0?.items.find((it) => it.text === text && !used.has(it.id)); const iid = old?.id || "i" + Math.random().toString(36).slice(2, 8); used.add(iid); return { id: iid, text }; });
+    // Keep each step's id (from the form, else by matching text), so past inspections still line up.
+    const items = lines.map((r) => { const old = c0?.items.find((it) => !used.has(it.id) && (r.id ? it.id === r.id : it.text === r.text));
+      const iid = old?.id || "i" + Math.random().toString(36).slice(2, 8); used.add(iid); return r.hint ? { id: iid, text: r.text, hint: r.hint } : { id: iid, text: r.text }; });
     let cid = id;
     if (c0) Object.assign(c0, { name, items }); else { cid = "ck" + Date.now(); (DB.checklists ||= []).push({ id: cid, name, items, contract: myDefaultContract() || null }); }
     const pick = new Set(d.vehicles || []);
@@ -2324,7 +2341,7 @@ function vVehicles() {
         </tbody></table></div>` : `<div class="panel-b muted">No inspections yet. Crews do them on their phones: see Phone app below.</div>`}</section>
     <section class="panel"><div class="panel-h"><h2>Checklists</h2></div>
       ${cks.length ? `<div class="list">${cks.map((c) => `<button class="row" data-open="checklistForm:${c.id}" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(c.name)}</b>
-          <span class="sub">${c.items.length} item${c.items.length === 1 ? "" : "s"} · ${c.vehicles.length ? esc(c.vehicles.map((id) => eqOf(id)?.name).filter(Boolean).join(", ")) : "No vehicles use it yet"}</span></span>
+          <span class="sub">${c.items.length} step${c.items.length === 1 ? "" : "s"} · ${c.vehicles.length ? esc(c.vehicles.map((id) => eqOf(id)?.name).filter(Boolean).join(", ")) : "No vehicles use it yet"}</span></span>
           <span class="muted">${has("equipment") ? "Edit" : "View"}</span></button>`).join("")}</div>` : `<div class="panel-b muted">No checklists yet.${has("equipment") ? " Use New checklist to add one (you can paste your current list, one item per line)." : ""}</div>`}</section>
     <section class="panel"><div class="panel-h"><h2>POI phone app</h2></div><div class="panel-b" style="display:flex;flex-direction:column;gap:8px;font-size:14.5px">
       <p style="margin:0">Crews open <a href="${esc(phoneLink())}" target="_blank" rel="noopener">${esc(phoneLink().replace(/^https:\/\//, ""))}</a> on their phone (or scan a vehicle's QR label) and sign in with their employee # and a phone PIN. Your company code is <b class="mono">${esc(DB.org.slug || "")}</b> (already filled in when they use the link or a QR label).</p>
@@ -2346,18 +2363,30 @@ function dPhoto(id) {
   return drawerHead("Photo") + `<div class="drawer-b"><img data-photo="${esc(id)}" alt="Photo" style="width:100%;border-radius:12px;border:1px solid var(--line)"></div>`;
 }
 function dChecklistForm(id) {
-  const c = id ? api.checklists().find((x) => x.id === id) : { name: "", items: [], vehicles: [] }, edit = has("equipment");
+  const c = id ? api.checklists().find((x) => x.id === id) : { name: "", items: [], vehicles: [] }, edit = has("equipment"), dis = edit ? "" : "disabled";
   const pool = api.equipment().filter((q) => q.status !== "retired" && inView(q.contract)).sort((a, b) => (b.checklist === (id || "x")) - (a.checklist === (id || "x")) || a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
-  return drawerHead(id ? esc(c.name) : "New checklist", "What crews check before and after each shift.") + `<form class="drawer-b fgrid" data-form="checklist:${id || ""}" style="grid-template-columns:1fr">
-    <label>Name<input class="field" name="name" maxlength="60" value="${esc(c.name)}" placeholder="Lav truck POI" required ${edit ? "" : "disabled"}></label>
-    <label>Things to check<small>One per line, in the order crews walk around the vehicle. Paste your current list here.</small>
-      <textarea class="field" name="items" rows="12" ${edit ? "" : "disabled"} placeholder="Tires and wheels&#10;Lights, beacon and horn&#10;Brakes and parking brake">${esc(c.items.map((it) => it.text).join("\n"))}</textarea></label>
+  const rows = S.ckRows ?? (c.items.length ? c.items.map((it) => ({ id: it.id, text: it.text, hint: it.hint || "" })) : [{ id: "", text: "", hint: "" }]);
+  return drawerHead(id ? esc(c.name) : "New checklist", "Crews go through it one step at a time on their phone, before and after each shift.") + `<form class="drawer-b fgrid" data-form="checklist:${id || ""}" style="grid-template-columns:1fr">
+    <label>Name<input class="field" name="name" maxlength="60" value="${esc(c.name)}" placeholder="Lav truck POI" required ${dis}></label>
+    <fieldset class="cksteps" ${dis}><legend>Steps<small>In the order crews walk around the vehicle. Each step is one screen on the phone.</small></legend>
+      ${rows.map((r, i) => `<div class="ckrow"><span class="ckn">${i + 1}</span><div class="ckf"><input type="hidden" name="ck_id" value="${esc(r.id)}">
+        <input class="field" name="ck_text" maxlength="200" value="${esc(r.text)}" aria-label="Step ${i + 1}: what to check" placeholder="What to check, like Tires and wheels">
+        <textarea class="field" name="ck_hint" rows="2" maxlength="500" aria-label="Step ${i + 1}: what to look for" placeholder="What to look for (optional), like: No cuts or bulges. Tread showing.">${esc(r.hint)}</textarea></div>
+        ${edit ? `<div class="ckb"><button class="btn sm icon" type="button" data-act="ckMove" data-i="${i}" data-d="-1" aria-label="Move step ${i + 1} up" ${i ? "" : "disabled"}>↑</button><button class="btn sm icon" type="button" data-act="ckMove" data-i="${i}" data-d="1" aria-label="Move step ${i + 1} down" ${i < rows.length - 1 ? "" : "disabled"}>↓</button><button class="btn sm icon danger" type="button" data-act="ckDel" data-i="${i}" aria-label="Remove step ${i + 1}">×</button></div>` : ""}</div>`).join("")}
+      ${edit ? `<div><button class="btn sm" type="button" data-act="ckAdd">Add a step</button></div>
+      <details class="ckpaste"><summary>Paste a list</summary><p class="muted" style="font-size:13px;margin:6px 0">One step per line. Put what to look for after a colon, like <i>Tires: no cuts or bulges, tread showing</i>.</p>
+        <textarea class="field" name="ck_paste" rows="6"></textarea><div style="margin-top:6px"><button class="btn sm" type="button" data-act="ckPaste">Add these steps</button></div></details>` : ""}</fieldset>
     <fieldset class="checks" style="flex-direction:column;align-items:flex-start;gap:6px"><legend style="font-weight:700;font-size:13.5px;margin-bottom:4px">Vehicles that use it</legend>
-      ${pool.length ? pool.map((q) => `<label><input type="checkbox" name="vehicles" value="${q.id}" ${c.vehicles.includes(q.id) ? "checked" : ""} ${edit ? "" : "disabled"}> ${esc(q.name)} <span class="muted">· ${esc(q.category)}${q.checklist && q.checklist !== id ? ` · uses ${esc(checklistOf(q.checklist)?.name || "another list")}` : ""}</span></label>`).join("") : `<span class="muted">Add your vehicles under Equipment first (a Vehicles category works well).</span>`}</fieldset>
+      ${pool.length ? pool.map((q) => `<label><input type="checkbox" name="vehicles" value="${q.id}" ${c.vehicles.includes(q.id) ? "checked" : ""} ${dis}> ${esc(q.name)} <span class="muted">· ${esc(q.category)}${q.checklist && q.checklist !== id ? ` · uses ${esc(checklistOf(q.checklist)?.name || "another list")}` : ""}</span></label>`).join("") : `<span class="muted">Add your vehicles under Equipment first (a Vehicles category works well).</span>`}</fieldset>
     <div class="err" role="alert">${esc(S.formErr || "")}</div>
     ${edit ? `<div class="actions"><button class="btn primary">${id ? "Save checklist" : "Add checklist"}</button>${id ? `<button class="btn danger" type="button" data-act="delChecklist" data-id="${id}">Delete</button>` : ""}</div>
       <p class="muted" style="font-size:13px;margin:0">Changing the list doesn't change inspections already done.</p>` : ""}</form>`;
 }
+// The checklist form's steps as they are on screen.
+function ckRowsOf(f) { const fd = new FormData(f), h = fd.getAll("ck_hint"), ids = fd.getAll("ck_id"); return fd.getAll("ck_text").map((text, i) => ({ id: ids[i] || "", text, hint: h[i] || "" })); }
+// "Tires: no cuts" -> step "Tires", look for "no cuts". A colon far into the line is left alone.
+function ckFromLines(txt) { return String(txt || "").split("\n").map((x) => x.trim()).filter(Boolean).map((x) => { const k = x.indexOf(":");
+  return k > 0 && k <= 60 && x.slice(k + 1).trim() ? { id: "", text: x.slice(0, k).trim(), hint: x.slice(k + 1).trim() } : { id: "", text: x, hint: "" }; }); }
 async function printVehicleQr() {
   try { await loadQr(); } catch (e) { return toast(e.message); }
   const vs = vehicles(); if (!vs.length) return;
@@ -2781,7 +2810,7 @@ function dEqForm(id) {
 // Redraw the open drawer form and put back what was typed and ticked (shifts included), except the fields the redraw sets itself.
 function redrawForm(skip = []) {
   const f = $(".drawer form"), vals = [], ticks = new Set(), boxes = new Set();
-  if (f) for (const el of f.elements) { if (!el.name || skip.includes(el.name) || el.name.startsWith("pos_")) continue;
+  if (f) for (const el of f.elements) { if (!el.name || skip.includes(el.name) || el.name.startsWith("pos_") || el.name.startsWith("ck_")) continue;
     if (el.type === "checkbox" || el.type === "radio") { boxes.add(el.name); if (el.checked) ticks.add(el.name + "=" + el.value); } else vals.push([el.name, el.value]); }
   renderLayer();
   const f2 = $(".drawer form"); if (!f2) return f2;
@@ -2878,7 +2907,7 @@ document.addEventListener("click", async (e) => {
   if (S.gq && !e.target.closest(".gsearch")) { const r = $("#gsResults"); if (r) r.hidden = true; }
   if (e.target.closest("[data-act=gsPick]")) { S.gq = ""; const i = $("#gsearch"); if (i) i.value = ""; $("#gsResults").hidden = true; }
   const op = e.target.closest("[data-open]");
-  if (op) { const [kind, ...rest] = op.dataset.open.split(":"); return openDrawer(kind, rest.join(":")); }
+  if (op) { const [kind, ...rest] = op.dataset.open.split(":"); S.ckRows = null; return openDrawer(kind, rest.join(":")); }
   const seg = e.target.closest("[data-seg]");
   if (seg) { const [k, v] = seg.dataset.seg.split(":"); S.f[k] = v; if (k === "actRange") S.f.actDay = ""; if (k === "repShift") S.f.repDays = 7; if (k.startsWith("act")) S.f.actShow = 150; return render(); }
   const t = e.target.closest("[data-act]"); if (!t) return;
@@ -2946,6 +2975,15 @@ document.addEventListener("click", async (e) => {
     if (a === "posAdd") S.formPos.push({ title: "", dept: null }); else S.formPos.splice(+t.dataset.i, 1);
     S.formAccess = keep.access ?? S.formAccess; const f2 = redrawForm(["access"]);
     if (a === "posAdd") [...f2.querySelectorAll("[name=pos_title]")].pop()?.focus(); return; }
+  if (a === "ckAdd" || a === "ckDel" || a === "ckMove" || a === "ckPaste") { const f = $(".drawer form"), rows = ckRowsOf(f), i = +t.dataset.i;
+    if (a === "ckAdd") rows.push({ id: "", text: "", hint: "" });
+    else if (a === "ckDel") { rows.splice(i, 1); if (!rows.length) rows.push({ id: "", text: "", hint: "" }); }
+    else if (a === "ckMove") { const j = i + +t.dataset.d; if (j >= 0 && j < rows.length) [rows[i], rows[j]] = [rows[j], rows[i]]; }
+    else { const add = ckFromLines(f.elements.ck_paste.value); if (!add.length) return; const keep = rows.filter((r) => r.text.trim() || r.hint.trim()); rows.length = 0; rows.push(...keep, ...add); }
+    S.ckRows = rows; const f2 = redrawForm();
+    if (a === "ckAdd") [...f2.querySelectorAll("[name=ck_text]")].pop()?.focus();
+    if (a === "ckMove") f2.querySelectorAll(`[data-act="ckMove"][data-d="${t.dataset.d}"]`)[i + +t.dataset.d]?.focus();
+    return; }
   if (a === "vPick") { S.f.vehicle = t.dataset.id || ""; return render(); }
   if (a === "printQr") return printVehicleQr();
   if (a === "delChecklist") { const r = api.deleteChecklist(t.dataset.id); if (!r.ok) { S.formErr = r.error; return renderLayer(); } S.drawer = null; toast("Checklist deleted"); return render(); }
@@ -3126,10 +3164,10 @@ document.addEventListener("submit", async (e) => {
     render(); return openDrawer("employee", r.id);
   }
   if (kind.startsWith("checklist:")) {
-    const id = kind.slice(10) || null; data.vehicles = new FormData(f).getAll("vehicles");
+    const id = kind.slice(10) || null; data.vehicles = new FormData(f).getAll("vehicles"); data.rows = ckRowsOf(f);
     const r = api.saveChecklist(id, data);
-    if (!r.ok) { S.formErr = r.error; return redrawForm(); }
-    S.formErr = null; S.drawer = null; toast(id ? "Checklist saved" : `Added ${data.name.trim()}`); return render();
+    if (!r.ok) { S.formErr = r.error; S.ckRows = data.rows; return redrawForm(); }
+    S.formErr = null; S.drawer = null; S.ckRows = null; toast(id ? "Checklist saved" : `Added ${data.name.trim()}`); return render();
   }
   if (kind === "dept") {
     const r = api.saveDepartment(data);

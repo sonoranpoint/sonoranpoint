@@ -129,6 +129,9 @@ See README.md for the full product description.
   (`private.purge_photos`, pg_cron daily 03:17). Dashboard: Vehicles page (`vVehicles`, `dInspection`, `dChecklistForm`, `dPhoto`,
   `printVehicleQr` with `phoneLink(v)` = /m/?c=slug&v=id), overview attention items, `photoThumbs`/`hydratePhotos`, employee "Phone PIN".
   Station: sync cache `vehicle`; summary `vehicleNote` reminds pre/post-shift. Build copies it to dist/app/m (+ manifest).
+  Checklist items may carry `hint` ("what to look for", no migration: items jsonb). Dashboard checklist form = step rows (`ck_id/ck_text/ck_hint`,
+  `S.ckRows`, `ckRowsOf`, `ckFromLines` splits "Tires: no cuts", actions ckAdd/ckDel/ckMove/ckPaste). Phone: one step per screen
+  (`S.form.step`, Looks good auto-advances, `stepProblem`, `vReview` at step = n with goStep).
 - Migration 44: shift names are unique per contract (`shifts_name` index on org, coalesce(contract), name), not per company.
 - Dashboard: `PERMS`, `ROLE_PERMS`, `has(perm)`, `roleLabel`, `roleOptions` ("role:<id>" values), Team page "Your roles" (`vRoles`).
   Console team panel lists the customer's roles in its role picker (`roleName`, `splitRole`).

@@ -315,11 +315,11 @@ const ORG = "00000000-0000-0000-0000-00000000d3e0";
   // Vehicles (migration 46): a checklist saved from the dashboard, a phone PIN, and an inspection with its photo.
   P.go("vehicles"); await P.until(() => P.doc.querySelector('[data-open="checklistForm:"]'));
   P.click('[data-open="checklistForm:"]'); await P.until(() => P.doc.querySelector('[data-form="checklist:"]'));
-  P.set('[data-form="checklist:"] [name=name]', "Lav truck POI"); P.set('[data-form="checklist:"] [name=items]', "Tires\nLights\nHoses and valves");
+  P.set('[data-form="checklist:"] [name=name]', "Lav truck POI"); P.set('[data-form="checklist:"] [name=ck_paste]', "Tires: no cuts\nLights\nHoses and valves"); P.click('.drawer [data-act="ckPaste"]');
   const firstVeh = P.doc.querySelector('[data-form="checklist:"] [name=vehicles]'); firstVeh.checked = true; const vehId = firstVeh.value;
   P.submit('[data-form="checklist:"]');
-  check(await P.until(() => one(`select jsonb_array_length(items) || ' ' || (select count(*) from equipment e where e.checklist_id = c.id) from checklists c where org_id='${ORG}' and name='Lav truck POI'`) === "3 1"),
-        "a checklist saves, with the vehicle that uses it", P.text().slice(0, 300) + " | " + one(`select name, items from checklists`) + " ERR " + P.errors.join(";") + " TOAST " + P.E("S.toast") + " VEH " + vehId);
+  check(await P.until(() => one(`select jsonb_array_length(items) || ' ' || (select count(*) from equipment e where e.checklist_id = c.id) || ' ' || (items->0->>'hint') from checklists c where org_id='${ORG}' and name='Lav truck POI'`) === "3 1 no cuts"),
+        "a checklist saves with what to look for, and the vehicle that uses it", P.text().slice(0, 300) + " | " + one(`select name, items from checklists`) + " ERR " + P.errors.join(";") + " TOAST " + P.E("S.toast") + " VEH " + vehId);
   await P.settled();
   const realVeh = one(`select id from equipment where checklist_id is not null and org_id='${ORG}'`);
   P.E(`openDrawer('empForm', '${rosa}')`); await P.until(() => P.doc.querySelector('[data-form^="emp:"] [name=mpin]'));

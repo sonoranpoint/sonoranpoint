@@ -32,6 +32,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   doc.querySelector('[data-note="hose"]').value = "Valve drips";
   await E("addPhoto('hose', new Blob([new Uint8Array([255, 216, 255, 224, 1, 2, 3])], { type: 'image/jpeg' }))");
   check(await until(() => !!E("S.form.answers.hose.photos[0]?.id")), "the photo uploads to the server");
+  doc.querySelector('[data-act="next"]').click(); await sleep(50);
   const oos = doc.querySelector('[data-act-change="oos"]'); oos.checked = true; oos.dispatchEvent(new dom.window.Event("change", { bubbles: true })); await sleep(30);
   doc.querySelector('[data-act="submitInspect"]').click();
   check(await until(() => psql(`select kind || ' ' || problems || ' ' || out_of_service from inspections where equipment_id='${lav}'`) === "pre 1 true"), "the pre-shift is saved", E("S.err"));

@@ -61,6 +61,20 @@ label.lab { display: flex; flex-direction: column; gap: 6px; font-weight: 700; f
 .item { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .item.bad { border-color: var(--bad); }
 .item .q { font-weight: 700; }
+.item.step { padding: 16px; gap: 14px; }
+.item.step .q { font: 600 26px/1.15 var(--display); margin: 0; }
+.look { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; }
+.look b { display: block; font-size: 13.5px; color: var(--muted); margin-bottom: 2px; }
+.look p { margin: 0; font-size: 17px; line-height: 1.4; }
+.item.step .seg button { min-height: 64px; font-size: 18px; }
+.prog { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.prog span { display: block; height: 100%; background: var(--blue); transition: width .2s; }
+.stepnav { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.review { padding: 4px 14px; gap: 0; }
+.rv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; text-align: left; padding: 10px 0; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; color: inherit; cursor: pointer; }
+.rv:last-child { border-bottom: 0; }
+.rv b { display: block; } .rv .chip { min-width: 74px; justify-content: center; }
+@media (prefers-reduced-motion: reduce) { .prog span { transition: none; } }
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .seg button { min-height: 52px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface-2); font-weight: 700; cursor: pointer; }
 .seg button.on.okb { border-color: var(--ok); background: var(--ok-bg); color: var(--ok); }
@@ -87,7 +101,7 @@ label.lab { display: flex; flex-direction: column; gap: 6px; font-weight: 700; f
 
 <script>
 "use strict";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const SP = Object.assign({ url: "https://qzzukfjefqwifnqzxhhu.supabase.co", key: "sb_publishable_4mIH45QwuL5gTupgIX-2oQ_0sFp8y92" }, window.SP_CONFIG || {});
 const params = new URLSearchParams(location.search);
 const DEMO = !!window.SP_DEMO || params.has("demo") || location.protocol === "file:";
@@ -121,10 +135,12 @@ const demo = {
   db: null,
   seed() {
     const n = !!window.SP_DEMO;   // the public "Try it" copy uses a made-up company
-    const lav = [["tires", "Tires and wheels: no damage, enough air"], ["lights", "Lights, beacon and horn work"], ["brakes", "Brakes and parking brake"],
-      ["hose", "Hoses, valves and caps: no leaks"], ["tank", "Waste tank and blue-water tank secure"], ["body", "Body, mirrors and glass: no new damage"]];
+    const lav = [["tires", "Tires and wheels", "No cuts, bulges or flat spots. Tread showing. All lug nuts there."],
+      ["lights", "Lights, beacon and horn", "Headlights, brake lights and the beacon come on. Horn sounds."], ["brakes", "Brakes and parking brake", "Pedal feels firm. Parking brake holds on a slope."],
+      ["hose", "Hoses, valves and caps", "No cracks or drips. Caps are on and the valve closes all the way."], ["tank", "Waste tank and blue-water tank", "Both tanks strapped down, lids shut, no leaks underneath."],
+      ["body", "Body, mirrors and glass", "Walk all the way around. Look for new dents, scrapes or cracked glass."]];
     const van = [["tires", "Tires and wheels"], ["lights", "Lights and indicators"], ["brakes", "Brakes"], ["fuel", "Fuel at least a quarter tank"], ["body", "Body and glass: no new damage"]];
-    const ck = (id, name, items) => ({ id, name, items: items.map(([i, t]) => ({ id: i, text: t })) });
+    const ck = (id, name, items) => ({ id, name, items: items.map(([i, t, h]) => (h ? { id: i, text: t, hint: h } : { id: i, text: t })) });
     return {
       company: { slug: n ? "northwind" : "demo", name: n ? "Northwind Logistics" : "Demo Air Services", logo_url: null },
       people: [{ id: "e1", number: "E1001", name: n ? "Jordan Lee" : "Alex Rivera", pin: "1234" }, { id: "e2", number: "E1002", name: n ? "Sam Ortiz" : "Priya Shah", pin: "2468" }],
@@ -216,7 +232,7 @@ const ERR = {
   pin_locked: "Too many wrong tries. Wait 15 minutes, or ask your supervisor to reset your PIN.",
   account_paused: "Your company's Sonoran Point account is paused right now.",
   pin_needed: "PINs are 4 to 8 digits.",
-  unanswered: "Answer every item first.",
+  unanswered: "Answer every step first.",
   note_needed: "Say what's wrong for each problem.",
   photo_needed: "Add a photo for each problem.",
   reason_needed: "Pick what's wrong, or describe it.",
@@ -323,23 +339,50 @@ function oosHtml(f) {
       ${f.tag ? `<div class="photos"><span class="thumb ${f.tag.id ? "" : "busy"}"><img src="${esc(f.tag.url)}" alt="Out-of-service tag"><button type="button" data-act="rmTag" aria-label="Remove tag photo">×</button></span></div>`
         : `<label class="btn addphoto">Add tag photo<input type="file" accept="image/*" capture="environment" data-photo="tag"></label>`}</div>` : ""}</div>`;
 }
+// One step per screen: what to check, what to look for, Looks good / Problem. Then a review screen to submit.
 function vInspect() {
-  const v = vehicle(), f = S.form, items = v.checklist?.items || [];
-  const answered = items.filter((it) => typeof f.answers[it.id]?.ok === "boolean").length, bad = items.filter((it) => f.answers[it.id]?.ok === false).length;
-  return `${topBar((f.kind === "pre" ? "Pre-shift" : "Post-shift") + " · " + v.name, "vehicle")}<main>
-    <p class="muted small">${esc(v.checklist?.name || "")} · ${answered} of ${items.length} checked${bad ? ` · ${bad} problem${bad === 1 ? "" : "s"}` : ""}</p>
-    ${f.kind === "pre" && v.status === "maintenance" ? `<div class="note">This vehicle is out of service.</div>` : ""}
-    <div class="actions"><button class="btn block" type="button" data-act="allOk">Mark the rest OK</button></div>
-    ${items.map((it) => { const a = f.answers[it.id] || {}; return `<div class="item ${a.ok === false ? "bad" : ""}" data-item="${esc(it.id)}">
-      <p class="q">${esc(it.text)}</p>
-      <div class="seg" role="group" aria-label="${esc(it.text)}"><button type="button" class="okb ${a.ok === true ? "on" : ""}" data-act="answer" data-item="${esc(it.id)}" data-ok="1" aria-pressed="${a.ok === true}">OK</button>
+  const v = vehicle(), f = S.form, items = v.checklist?.items || [], n = items.length, kindName = f.kind === "pre" ? "Pre-shift" : "Post-shift";
+  if (f.step >= n) return vReview(v, f, items, kindName);
+  const it = items[f.step], a = f.answers[it.id] || {}, pct = Math.round(f.step / n * 100);
+  return `${topBar(kindName + " · " + v.name, "vehicle")}<main>
+    <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${f.step}" aria-label="Progress"><span style="width:${pct}%"></span></div>
+    <p class="muted small">Step ${f.step + 1} of ${n} · ${esc(v.checklist?.name || "")}</p>
+    ${f.step === 0 && f.kind === "pre" && v.status === "maintenance" ? `<div class="note">This vehicle is out of service.</div>` : ""}
+    <div class="item step ${a.ok === false ? "bad" : ""}" data-item="${esc(it.id)}">
+      <h2 class="q">${esc(it.text)}</h2>
+      ${it.hint ? `<div class="look"><b>What to look for</b><p>${esc(it.hint)}</p></div>` : ""}
+      <div class="seg" role="group" aria-label="${esc(it.text)}"><button type="button" class="okb ${a.ok === true ? "on" : ""}" data-act="answer" data-item="${esc(it.id)}" data-ok="1" aria-pressed="${a.ok === true}">Looks good</button>
         <button type="button" class="badb ${a.ok === false ? "on" : ""}" data-act="answer" data-item="${esc(it.id)}" data-ok="0" aria-pressed="${a.ok === false}">Problem</button></div>
-      ${a.ok === false ? `<label class="lab">What's wrong?<textarea class="field" data-note="${esc(it.id)}" maxlength="500" placeholder="For example: valve drips when closed">${esc(a.note || "")}</textarea></label>${photosHtml(it.id, a.photos || [])}` : ""}
-    </div>`; }).join("")}
+      ${a.ok === false ? `<label class="lab">What's wrong?<textarea class="field" data-note="${esc(it.id)}" maxlength="500" placeholder="For example: valve drips when closed">${esc(a.note || "")}</textarea></label>
+        <div><p class="small" style="font-weight:700;margin-bottom:6px">Photo of the problem</p>${photosHtml(it.id, a.photos || [])}</div>` : ""}
+    </div>
+    <p class="err" role="alert">${esc(S.err)}</p>
+    <div class="stepnav">${f.step ? `<button class="btn" data-act="stepBack">Back</button>` : "<span></span>"}
+      ${typeof a.ok === "boolean" ? `<button class="btn primary" data-act="next">${f.step === n - 1 ? "Review" : "Next"}</button>` : ""}</div></main>`;
+}
+function vReview(v, f, items, kindName) {
+  const bad = items.filter((it) => f.answers[it.id]?.ok === false).length;
+  return `${topBar(kindName + " · " + v.name, "vehicle")}<main>
+    <div class="prog"><span style="width:100%"></span></div>
+    <h2>Check and submit</h2>
+    <p class="muted small">${esc(v.checklist?.name || "")} · ${bad ? `${bad} problem${bad === 1 ? "" : "s"}` : "everything looks good"}. Tap a step to change it.</p>
+    <div class="card review">${items.map((it, i) => { const a = f.answers[it.id] || {}; return `<button type="button" class="rv" data-act="goStep" data-i="${i}">
+      <span class="chip ${a.ok === true ? "ok" : a.ok === false ? "bad" : "warn"}">${a.ok === true ? "OK" : a.ok === false ? "Problem" : "Not done"}</span>
+      <span><b>${esc(it.text)}</b>${a.ok === false && a.note ? `<span class="muted small">${esc(a.note)}</span>` : ""}</span></button>`; }).join("")}</div>
     ${oosHtml(f)}
     <label class="lab">Anything else? <span class="muted small" style="font-weight:400">Optional</span><textarea class="field" data-extra maxlength="1000">${esc(f.notes || "")}</textarea></label>
     <p class="err" role="alert">${esc(S.err)}</p>
     <button class="btn primary block" data-act="submitInspect" ${S.busy ? "disabled" : ""}>Submit ${f.kind === "pre" ? "pre-shift" : "post-shift"}</button></main>`;
+}
+// The problem on a step that isn't finished yet (no note, no photo, photo still uploading), as an error, or null.
+function stepProblem(it) {
+  const a = S.form.answers[it.id] || {};
+  if (typeof a.ok !== "boolean") return errText({ error: "unanswered", item: it.text });
+  if (a.ok) return null;
+  if (!(a.note || "").trim()) return errText({ error: "note_needed", item: it.text });
+  if (!(a.photos || []).length) return errText({ error: "photo_needed", item: it.text });
+  if (a.photos.some((p) => !p.id)) return "Wait for the photo to finish uploading.";
+  return null;
 }
 function vReport() {
   const v = vehicle(), f = S.form, reasons = S.home.reasons || [];
@@ -413,15 +456,18 @@ document.addEventListener("click", async (ev) => {
   if (a === "vehicle") { S.view = "vehicle"; S.form = null; S.err = ""; return render(); }
   if (a === "open") { S.vehicleId = t.dataset.id; S.view = "vehicle"; S.err = ""; return render(); }
   if (a === "me") { S.view = "me"; S.err = ""; return render(); }
-  if (a === "inspect") { S.form = { kind: t.dataset.kind, answers: {}, oos: false, tag: null, notes: "" }; S.view = "inspect"; S.err = ""; render(); return scrollTo(0, 0); }
+  if (a === "inspect") { S.form = { kind: t.dataset.kind, step: 0, answers: {}, oos: false, tag: null, notes: "" }; S.view = "inspect"; S.err = ""; render(); return scrollTo(0, 0); }
   if (a === "report") { S.form = { reason: "", text: "", notes: "", photos: [], oos: false, tag: null }; S.view = "report"; S.err = ""; render(); return scrollTo(0, 0); }
   if (a === "answer") {
     const id = t.dataset.item, ok = t.dataset.ok === "1"; const ans = (S.form.answers[id] ||= {}); ans.ok = ok;
-    S.err = ""; render();
-    if (!ok) $(`[data-note="${CSS.escape(id)}"]`)?.focus();
-    return;
+    S.err = "";
+    if (ok) { S.form.step++; render(); return scrollTo(0, 0); }   // looks good: straight on to the next step
+    render(); $(`[data-note="${CSS.escape(id)}"]`)?.focus(); return;
   }
-  if (a === "allOk") { (vehicle().checklist?.items || []).forEach((it) => { const x = (S.form.answers[it.id] ||= {}); if (typeof x.ok !== "boolean") x.ok = true; }); return render(); }
+  if (a === "next") { const it = vehicle().checklist.items[S.form.step], e = stepProblem(it); if (e) { S.err = e; return render(); }
+    S.err = ""; S.form.step++; render(); return scrollTo(0, 0); }
+  if (a === "stepBack") { S.err = ""; S.form.step = Math.max(0, S.form.step - 1); render(); return scrollTo(0, 0); }
+  if (a === "goStep") { S.err = ""; S.form.step = +t.dataset.i; render(); return scrollTo(0, 0); }
   if (a === "rmPhoto") { photoList(t.dataset.key).splice(+t.dataset.i, 1); return render(); }
   if (a === "rmTag") { S.form.tag = null; return render(); }
   if (a === "submitInspect") return submitInspect();
@@ -455,12 +501,11 @@ document.addEventListener("submit", async (ev) => {
 async function submitInspect() {
   const v = vehicle(), f = S.form, items = v.checklist?.items || [];
   if (f.oos && f.tag && !f.tag.id || items.some((it) => (f.answers[it.id]?.photos || []).some((p) => !p.id))) { S.err = "Wait for the photos to finish uploading."; return render(); }
-  const results = items.map((it) => { const a = f.answers[it.id] || {}; return { item: it.id, ok: a.ok, note: (a.note || "").trim() || null, photos: (a.photos || []).map((p) => p.id) }; });
-  // Same checks as the server, so problems are pointed out without a round trip.
-  const miss = items.find((it) => typeof f.answers[it.id]?.ok !== "boolean");
-  if (miss) { S.err = errText({ error: "unanswered", item: miss.text }); render(); return $(`[data-item="${CSS.escape(miss.id)}"]`)?.scrollIntoView?.({ block: "center" }); }
-  const r0 = results.find((r) => r.ok === false && !r.note) || results.find((r) => r.ok === false && !r.photos.length);
-  if (r0) { S.err = errText({ error: r0.note ? "photo_needed" : "note_needed", item: items.find((i) => i.id === r0.item).text }); render(); return $(`[data-item="${CSS.escape(r0.item)}"]`)?.scrollIntoView?.({ block: "center" }); }
+  // Same checks as the server, so problems are pointed out without a round trip: go back to that step.
+  const k = items.findIndex((it) => stepProblem(it));
+  if (k >= 0) { S.err = stepProblem(items[k]); f.step = k; render(); return scrollTo(0, 0); }
+  const results = items.map((it) => { const a = f.answers[it.id] || {}; return a.ok ? { item: it.id, ok: true, note: null, photos: [] }
+    : { item: it.id, ok: false, note: (a.note || "").trim() || null, photos: (a.photos || []).map((p) => p.id) }; });
   S.busy = true; S.err = ""; render();
   const r = await call("mobile_submit_inspection", { p_equipment: v.id, p_kind: f.kind, p_results: results, p_out_of_service: !!f.oos, p_oos_tag: f.oos ? f.tag?.id || null : null, p_notes: (f.notes || "").trim() || null });
   S.busy = false;
