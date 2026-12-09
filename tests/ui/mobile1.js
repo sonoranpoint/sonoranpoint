@@ -54,6 +54,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check(/Out of service/.test(text()) && /Pre-shift: Hoses/.test(text()) && /Pre-shift saved with 1 problem/.test(doc.querySelector("#toast").textContent), "the vehicle shows it, with the open problem");
   check(doc.querySelector('[data-act="inspect"][data-kind="post"]').classList.contains("primary") && !doc.querySelector('[data-act="inspect"][data-kind="pre"]').classList.contains("primary"),
     "after today's pre-shift, the post-shift is the one that stands out");
+  check(/Lav truck 1 48734/.test(doc.querySelector("main h2").textContent), "the vehicle shows its asset number");
   // Report a problem any time
   await click('[data-act="report"]');
   await click('[data-act="submitReport"]');

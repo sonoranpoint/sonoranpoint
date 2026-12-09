@@ -1937,7 +1937,7 @@ delete from private.terms_acceptances; delete from private.terms_versions;
 reset role;
 insert into checklists (org_id, contract_id, name, items) values ('00000000-0000-0000-0000-00000000d3e0', :'dbw', 'Lav truck 46',
   '[{"id":"tires","text":"Tires"},{"id":"lights","text":"Lights"},{"id":"hose","text":"Hose and valves"}]') returning id as ck46 \gset
-insert into equipment (org_id, name, contract_id, checklist_id, barcode) values ('00000000-0000-0000-0000-00000000d3e0', 'Lav truck 46', :'dbw', :'ck46', 'LAV46')
+insert into equipment (org_id, name, contract_id, checklist_id, barcode, asset_tag) values ('00000000-0000-0000-0000-00000000d3e0', 'Lav truck 46', :'dbw', :'ck46', 'LAV46', '48746')
   returning id as lav46 \gset
 insert into employees (org_id, first_name, last_name, employee_number, contract_id) values
   ('00000000-0000-0000-0000-00000000d3e0', 'Phone', 'Fortysix', 'E4601', :'dbw'), ('00000000-0000-0000-0000-00000000d3e0', 'Other', 'Fortysix', 'E4602', :'ubw');
@@ -1956,6 +1956,8 @@ select :'si'::jsonb->>'token' as tok \gset
 select mobile_home(:'tok') as home \gset
 select pg_temp.ok((select count(*) from jsonb_array_elements(:'home'::jsonb->'vehicles') v where v->>'name' = 'Lav truck 46' and jsonb_array_length(v->'checklist'->'items') = 3) = 1,
                   'their vehicles come with the checklist');
+select pg_temp.ok((select v->>'asset' from jsonb_array_elements(:'home'::jsonb->'vehicles') v where v->>'name' = 'Lav truck 46') = '48746',
+                  'and their asset number, so two with the same name can be told apart (migration 47)');
 select pg_temp.ok(mobile_home('nope')->>'error' = 'signed_out', 'a made-up token gets nothing');
 select mobile_upload_photo(:'tok', encode('fake jpeg bytes'::bytea, 'base64'), 'image/jpeg') as ph \gset
 select :'ph'::jsonb->>'id' as ph46 \gset
