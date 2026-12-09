@@ -304,6 +304,7 @@ function vHome() {
   const H = S.home, vs = H.vehicles, needs = vs.filter((v) => (v.flags || []).length);
   return `${topBar(H.company.name)}<main>
     <h2>Hi ${esc(H.me.name.split(" ")[0])}</h2>
+    ${vs.length ? `<p class="muted">Pick the vehicle you're inspecting.</p>` : ""}
     ${needs.length ? `<div class="note">${needs.length === 1 ? `${esc(needs[0].name)} needs attention.` : `${needs.length} vehicles need attention.`}</div>` : ""}
     ${vs.length ? vs.map((v) => `<button class="card" data-act="open" data-id="${esc(v.id)}">
         <div class="row"><h3>${esc(v.name)}</h3>${statusChip(v)}</div>
@@ -315,14 +316,16 @@ function vHome() {
 }
 function vVehicle() {
   const v = vehicle(); if (!v) { S.view = "home"; return vHome(); }
+  // The one that's due stands out: post-shift once today's pre-shift is done and no post-shift came after it.
+  const due = v.pre_today && v.pre && !(v.post && new Date(v.post.at) > new Date(v.pre.at)) ? "post" : "pre";
   return `${topBar(v.name, "home")}<main>
     <div class="row"><h2>${esc(v.name)}</h2>${statusChip(v)}</div>
     ${flagsHtml(v)}
     ${v.status === "maintenance" ? `<div class="note">This vehicle is out of service. Don't use it until a supervisor puts it back in service.</div>` : ""}
     <div class="card"><div class="today"><div><b>Last pre-shift</b>${doneLine(v.pre, "pre-shift")}</div><div><b>Last post-shift</b>${doneLine(v.post, "post-shift")}</div></div></div>
     <div class="actions">
-      <button class="btn primary block" data-act="inspect" data-kind="pre">Pre-shift inspection</button>
-      <button class="btn block" data-act="inspect" data-kind="post">Post-shift inspection</button>
+      <button class="btn ${due === "pre" ? "primary" : ""} block" data-act="inspect" data-kind="pre">Pre-shift inspection</button>
+      <button class="btn ${due === "post" ? "primary" : ""} block" data-act="inspect" data-kind="post">Post-shift inspection</button>
       <button class="btn danger block" data-act="report">Report a problem</button>
     </div>
     ${(v.problems || []).length ? `<div class="card"><h3>Open problems</h3>${v.problems.map((p) => `<div><b>${esc(p.reason)}</b><p class="muted small">${esc(fmtTime(p.at))}${p.notes ? ` · ${esc(p.notes)}` : ""}</p></div>`).join("")}

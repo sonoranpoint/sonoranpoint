@@ -52,6 +52,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await click('[data-act="submitInspect"]'); await sleep(150);
   check(E("demo.db.inspections.length") === 1 && E("demo.db.inspections[0].problems") === 1 && E("demo.db.vehicles[0].status") === "maintenance", "pre-shift saved with the problem; truck out of service");
   check(/Out of service/.test(text()) && /Pre-shift: Hoses/.test(text()) && /Pre-shift saved with 1 problem/.test(doc.querySelector("#toast").textContent), "the vehicle shows it, with the open problem");
+  check(doc.querySelector('[data-act="inspect"][data-kind="post"]').classList.contains("primary") && !doc.querySelector('[data-act="inspect"][data-kind="pre"]').classList.contains("primary"),
+    "after today's pre-shift, the post-shift is the one that stands out");
   // Report a problem any time
   await click('[data-act="report"]');
   await click('[data-act="submitReport"]');
@@ -62,7 +64,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check(E("demo.db.problems.some(p => p.reason === 'Mirror cracked' && p.notes === 'Hit by a cart at gate B4')"), "report a problem mid-shift");
   // Home list
   await click('[data-act="home"]'); await sleep(100);
-  check(/Lav truck 2/.test(text()) && /Van/.test(text()) && /needs attention/.test(text()), "home lists the vehicles and flags the one that needs attention");
+  check(/Pick the vehicle you're inspecting/.test(text()) && /Lav truck 2/.test(text()) && /Van/.test(text()) && /needs attention/.test(text()), "home lists the vehicles and flags the one that needs attention");
   // PIN and sign out
   await click('[data-act="me"]');
   await submit('[data-form="pin"]', { old: "0000", new: "5678" });
