@@ -71,7 +71,7 @@ def build():
     version = f"{base}+{h.hexdigest()[:8]}"
     html = html.replace(f'const VERSION = "{base}";', f'const VERSION = "{version}";', 1)
     (st / "index.html").write_text(html)
-    for f in ["wifi_helper.py", "nfc_reader.py", "test_station_updater.py", "README.md"]:
+    for f in ["wifi_helper.py", "nfc_reader.py", "test_station_updater.py", "README.md", "install.sh"]:
         shutil.copy(ROOT / "station" / "pi" / f, st / f)
     (st / "brand").mkdir()   # the station shows Sonoran Point's logo when a company has none
     for f in brand:
@@ -93,6 +93,14 @@ def build():
     if sig: rel["sig"] = sig
     manifest = json.dumps(rel, indent=2)
     (rel_dir / "latest.json").write_text(manifest)
+    # Everything a new Pi needs, in one download: https://app.sonoranpoint.com/station-release/install.zip (no secrets in it).
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        files = ["index.html", "station_updater.py", "wifi_helper.py", "nfc_reader.py", "install.sh", "README.md"] + (["release_key.pub"] if (st / "release_key.pub").exists() else [])
+        for rel in files + [f"brand/{f}" for f in brand]:
+            info = zipfile.ZipInfo(rel, date_time=(2026, 1, 1, 0, 0, 0)); info.external_attr = (0o755 if rel.endswith(".sh") else 0o644) << 16
+            z.writestr(info, (st / rel).read_bytes(), zipfile.ZIP_DEFLATED)
+    (rel_dir / "install.zip").write_bytes(buf.getvalue())
     (DIST / "console" / "station-release").mkdir(); (DIST / "console" / "station-release" / "latest.json").write_text(manifest)
     print("station", version)
     build_site()

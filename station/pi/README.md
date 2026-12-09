@@ -8,6 +8,23 @@ Three pieces run on each station:
 
 Requires Raspberry Pi OS Bookworm or later (uses NetworkManager / `nmcli`).
 
+## Quick install (does everything below)
+
+On a Pi running Raspberry Pi OS with desktop, connected to the internet, from the normal user's terminal:
+
+```bash
+curl -fsSLO https://app.sonoranpoint.com/station-release/install.zip
+unzip -o install.zip -d sp-station && cd sp-station && sudo ./install.sh
+sudo reboot
+```
+
+`install.sh` installs the app + updater (with the signing key), the Wi-Fi helper and the NFC reader service, turns on I2C,
+logs in to the desktop automatically, turns off screen blanking, opens the station full screen at boot
+(`/usr/local/bin/station-kiosk`, started from `~/.config/labwc/autostart`; it reopens if closed), turns on automatic security
+updates, and prints a check of each piece. Running it again updates the Pi programs. `install.zip` is built by `deploy/build.py`
+on every deploy. To get to the desktop while testing: `sudo pkill -f station-kiosk; pkill chromium` over SSH.
+The steps below are what it does, for doing it by hand.
+
 ## Install the app and the updater
 
 Run these in the `deploy/dist/station` folder copied onto the Pi:

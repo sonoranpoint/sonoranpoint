@@ -1,0 +1,121 @@
+#!/bin/bash
+# Sonoran Point station installer for Raspberry Pi OS (Bookworm or later, with desktop).
+# Puts in the station app + its updater, the Wi-Fi helper, the NFC reader service, and starts the
+# station full screen when the Pi boots. Safe to run again (it updates what's there).
+#
+#   curl -fsSLO https://app.sonoranpoint.com/station-release/install.zip
+#   unzip -o install.zip -d sp-station && cd sp-station && sudo ./install.sh
+set -euo pipefail
+cd "$(dirname "$0")"
+step() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
+[ "$(id -u)" = 0 ] || { echo "Run it with sudo:  sudo ./install.sh"; exit 1; }
+KUSER=${SUDO_USER:-}
+[ -n "$KUSER" ] && [ "$KUSER" != root ] || { echo "Run it with sudo from your normal user (the one that logs in to the desktop)."; exit 1; }
+KHOME=$(getent passwd "$KUSER" | cut -d: -f6)
+[ -f release_key.pub ] || { echo "release_key.pub is missing from this folder. Download install.zip again."; exit 1; }
+command -v nmcli >/dev/null || { echo "This needs Raspberry Pi OS Bookworm or later (NetworkManager)."; exit 1; }
+
+step "Packages"
+apt-get update -q
+apt-get install -y -q i2c-tools python3-venv openssl curl unattended-upgrades
+command -v chromium >/dev/null || command -v chromium-browser >/dev/null || apt-get install -y -q chromium || apt-get install -y -q chromium-browser
+CHROMIUM=$(command -v chromium || command -v chromium-browser)
+
+step "Station app and updater"
+useradd --system --home /opt/sp-station --shell /usr/sbin/nologin sp-station 2>/dev/null || true
+VER=$(grep -o 'const VERSION = "[^"]*"' index.html | cut -d'"' -f2)
+mkdir -p "/opt/sp-station/releases/$VER"
+cp -r index.html brand "/opt/sp-station/releases/$VER/"
+[ -e /opt/sp-station/current ] || ln -sfn "releases/$VER" /opt/sp-station/current   # a newer one from the updater stays
+install -m 644 release_key.pub /opt/sp-station/release_key.pub                        # only Sonoran Point's signed updates
+chown -R sp-station: /opt/sp-station
+install -m 755 station_updater.py /usr/local/bin/station-updater
+cat > /etc/systemd/system/station-updater.service <<'UNIT'
+[Unit]
+Description=Equipment station app server and updater
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/bin/station-updater
+Restart=always
+User=sp-station
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+step "Wi-Fi helper"
+install -m 755 wifi_helper.py /usr/local/bin/station-wifi-helper
+cat > /etc/systemd/system/station-wifi-helper.service <<'UNIT'
+[Unit]
+Description=Equipment station Wi-Fi helper
+After=NetworkManager.service
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/bin/station-wifi-helper
+Restart=always
+User=root
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+step "NFC reader (PN532 on I2C)"
+raspi-config nonint do_i2c 0 || true
+[ -x /opt/station-nfc/bin/python ] || python3 -m venv /opt/station-nfc
+/opt/station-nfc/bin/pip install -q --upgrade adafruit-circuitpython-pn532 adafruit-blinka pyserial
+install -m 755 nfc_reader.py /usr/local/bin/station-nfc-reader
+cat > /etc/systemd/system/station-nfc-reader.service <<'UNIT'
+[Unit]
+Description=Equipment station NFC reader
+
+[Service]
+ExecStart=/opt/station-nfc/bin/python /usr/local/bin/station-nfc-reader
+Environment=STATION_NFC=i2c
+Restart=always
+DynamicUser=yes
+SupplementaryGroups=i2c dialout gpio
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now station-updater station-wifi-helper station-nfc-reader
+systemctl restart station-updater station-wifi-helper station-nfc-reader
+
+step "Start full screen at boot"
+cat > /usr/local/bin/station-kiosk <<EOF
+#!/bin/bash
+# Waits for the station app, then opens it full screen. Chromium restarts it if it closes.
+for i in \$(seq 1 60); do curl -fs -o /dev/null http://localhost/ && break; sleep 1; done
+while true; do
+  "$CHROMIUM" --kiosk --noerrdialogs --disable-session-crashed-bubble --disable-infobars --no-first-run \\
+    --password-store=basic --check-for-update-interval=31536000 --overscroll-history-navigation=0 http://localhost/
+  sleep 2
+done
+EOF
+chmod 755 /usr/local/bin/station-kiosk
+raspi-config nonint do_boot_behaviour B4 || true     # log in to the desktop automatically
+raspi-config nonint do_wayland W3 2>/dev/null || true # labwc desktop (the default on newer Pi OS)
+raspi-config nonint do_blanking 1 || true            # never blank the screen
+mkdir -p "$KHOME/.config/labwc"
+AUTO="$KHOME/.config/labwc/autostart"
+touch "$AUTO"; grep -q station-kiosk "$AUTO" || echo "/usr/local/bin/station-kiosk &" >> "$AUTO"
+chown -R "$KUSER": "$KHOME/.config/labwc"
+
+step "Security updates"
+dpkg-reconfigure -f noninteractive unattended-upgrades || true
+
+step "Checks"
+sleep 3
+ok() { printf '  %-22s %s\n' "$1" "$2"; }
+ok "Station app" "$(curl -fs http://127.0.0.1/update/status || echo 'NOT RUNNING: journalctl -u station-updater')"
+ok "Wi-Fi helper" "$(curl -fs http://127.0.0.1:8765/wifi/status >/dev/null && echo running || echo 'NOT RUNNING: journalctl -u station-wifi-helper')"
+ok "NFC reader" "$(curl -fs http://127.0.0.1:8766/nfc/status || echo 'NOT RUNNING: journalctl -u station-nfc-reader')"
+ok "PN532 on I2C" "$(i2cdetect -y 1 2>/dev/null | grep -q ' 24' && echo found || echo 'not found (fine if it is not wired yet)')"
+echo
+echo "Done. Restart with:  sudo reboot"
+echo "The station opens full screen. Alt+F4 closes it for a moment; it comes back by itself."
