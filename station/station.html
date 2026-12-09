@@ -1882,10 +1882,13 @@ function toast(title, text, tone = "bad", ms = 3800) {
 
 /* ---------- Sounds ---------- */
 let audio;
-function beep(kind) {
-  if (!$("#sound").checked) return;
+// Sounds are on unless turned off (Admin menu › Station, saved per station). The Pi's kiosk lets audio play without a touch first.
+const soundOn = () => S.saved.sound !== false;
+function beep(kind, force) {
+  if (!force && !soundOn()) return;
   try {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === "suspended") audio.resume().catch(() => {});
     const notes = kind === "ok" ? [[880, 0], [1320, 0.09]] : kind === "ret" ? [[1046, 0], [784, 0.09]] : [[180, 0], [150, 0.12]];
     notes.forEach(([f, t]) => {
       const o = audio.createOscillator(), g = audio.createGain();
@@ -2624,6 +2627,8 @@ function stationSettingsHtml() {
       ${window.SP_TRY ? "" : `<div class="setrow"><small>Server</small><span class="v">${srvTxt}</span><button class="sbtn" data-act="changeServer">Change</button></div>`}
       <div class="setrow"><small>Sync</small><span class="v">${S.online ? "Online" : "Offline"} · ${q ? `${q} waiting` : S.saved.lastSync ? "synced " + esc(fmtTime(S.saved.lastSync)) : "not synced yet"}</span>
         <button class="sbtn" data-act="syncNow">Sync now</button></div>
+      <div class="setrow"><small>Sounds</small><span class="v">${soundOn() ? "On" : "Off"}</span>
+        <span style="display:flex;gap:.6cqw"><button class="sbtn" data-act="soundTest">Test</button><button class="sbtn" data-act="soundToggle">${soundOn() ? "Turn off" : "Turn on"}</button></span></div>
       <div class="setrow"><small>Station</small><span class="v">${esc(S.saved.config?.station.name || "")} <i>· ${VERSION}</i></span>
         ${window.SP_TRY ? "" : `<button class="sbtn danger" data-act="askUnpair">Unpair…</button>`}</div>
     </div>`;
@@ -2744,6 +2749,9 @@ document.addEventListener("click", async (e) => {
     S.kbTarget = null; return unpair("Server changed. Enter an activation code from the new server.");
   }
   if (a === "cancelServer") { T.confirmServer = false; T.view = "station"; S.kbTarget = null; return renderMain(); }
+  if (a === "soundToggle") { S.saved.sound = !soundOn(); persist(); syncSoundSwitch(); if (soundOn()) beep("ok"); return renderMain(); }
+  if (a === "soundTest") { beep("ok", true); setTimeout(() => beep("ret", true), 700); setTimeout(() => beep("bad", true), 1400);
+    setMsg("ok", "Playing: checkout, return, error."); return renderMain(); }
   if (a === "syncNow") { await flush(); await refreshData(true); setMsg("ok", "Synced with the server."); return renderMain(); }
   if (a === "askUnpair") { T.confirmUnpair = true; return renderMain(); }
   if (a === "unpairYes") return unpair("Station unpaired. Enter a new activation code.");
@@ -2917,10 +2925,13 @@ $("#resetYes").addEventListener("click", () => {
   S.session = null; S.staff = null; $("#newCodeMsg").hidden = true; applyBrand(); wizStart(); render();
 });
 
+function syncSoundSwitch() { $("#sound").checked = soundOn(); }
+$("#sound").addEventListener("change", (e) => { S.saved.sound = e.target.checked; persist(); if (e.target.checked) beep("ok"); });
+
 /* ================= Boot ================= */
 demo.load(); demo.listeners.push(renderBench);
 $("#ver").textContent = "SMARTIPI · 7\" · " + VERSION;
-applyBrand();
+applyBrand(); syncSoundSwitch();
 if (S.saved.mode === "supabase" && !(S.saved.url || "").trim()) { S.saved.mode = "demo"; persist(); }  // old setting with no address
 if (S.saved.deviceKey && S.saved.setupStep && !S.saved.setupDone) wizResume();   // unplugged mid-setup
 else if (S.saved.deviceKey) S.screen = "idle"; else wizStart();

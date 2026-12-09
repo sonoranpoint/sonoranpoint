@@ -93,7 +93,7 @@ cat > /usr/local/bin/station-kiosk <<EOF
 for i in \$(seq 1 60); do curl -fs -o /dev/null http://localhost/ && break; sleep 1; done
 while true; do
   "$CHROMIUM" --kiosk --noerrdialogs --disable-session-crashed-bubble --disable-infobars --no-first-run \\
-    --password-store=basic --check-for-update-interval=31536000 --overscroll-history-navigation=0 http://localhost/
+    --password-store=basic --autoplay-policy=no-user-gesture-required --check-for-update-interval=31536000 --overscroll-history-navigation=0 http://localhost/
   sleep 2
 done
 EOF
