@@ -106,6 +106,26 @@ curl -s http://127.0.0.1:8765/wifi/status   # quick check
 
 It runs as root because changing Wi-Fi needs it. It only accepts connections from the Pi itself.
 
+## Pin map (first unit, 2026-12: Touch Display 2 10", I2S amplifier, PN532)
+
+| Pi pin | Goes to |
+|---|---|
+| 1 (3.3 V) | PN532 VCC |
+| 2 (5 V) | Touch Display 2 power, red |
+| 3 (SDA) | PN532 SDA |
+| 4 (5 V) | Amplifier VIN |
+| 5 (SCL) | PN532 SCL |
+| 6 (GND) | Touch Display 2 power, black |
+| 9 (GND) | PN532 GND |
+| 12 (GPIO 18) | Amplifier BCLK |
+| 35 (GPIO 19) | Amplifier LRC |
+| 39 (GND) | Amplifier GND |
+| 40 (GPIO 21) | Amplifier DIN |
+
+The display's video and touch go over the DSI ribbon; only its power uses the header. It is portrait by default (1200 x 1920):
+turn it to landscape in Control Centre › Screens (DSI-1 › Orientation › Left or Right). Unplug any HDMI monitor so the station
+opens on the touchscreen. The station keeps its 5:3 shape, so a 16:10 screen shows thin black bars top and bottom.
+
 ## Built-in NFC reader (PN532, e.g. HiLetgo PN532 NFC Module V3)
 
 Reads NTAG213/215/216 stickers and MIFARE Classic / Ultralight cards and fobs (13.56 MHz).
@@ -119,7 +139,7 @@ Only each tag's serial number (UID) is used; nothing is written to the tags.
 | PN532 pin | Pi pin |
 |---|---|
 | VCC | pin 1 (3.3 V) |
-| GND | pin 6 (GND) |
+| GND | pin 9 (GND; pin 6 is the display's) |
 | SDA | pin 3 (GPIO 2, SDA) |
 | SCL | pin 5 (GPIO 3, SCL) |
 
