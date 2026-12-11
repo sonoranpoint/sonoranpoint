@@ -43,6 +43,9 @@ See README.md for the full product description.
   labwc `station-kiosk` with `--autoplay-policy=no-user-gesture-required`, no screen blanking, unattended-upgrades). Rerun it to update the Pi programs.
 - Sounds (`beep`): on unless `S.saved.sound === false`; Admin menu › Station "Sounds" row (Test plays ok/ret/bad even when off, Turn off/on).
   The test bench `#sound` switch mirrors it.
+- Screen saver (station): after `SAVER_MS` (10 min; `S.saverAfter` overrides in tests) on the waiting screen, `#saver` covers it with a
+  dark screen: logo/name + time, moved every 30 s (`saverTick`, `renderSaver`). Any touch wakes it (`wake`); `handleTag` wakes and carries on.
+- `catLabel(category, name)` leaves out the category line on item screens when the name already starts with it (Battery / Battery 01).
 
 ## Contracts
 - A company's work is split into contracts (customer's own word: `terminology.contract`), a tree in `public.contracts`.

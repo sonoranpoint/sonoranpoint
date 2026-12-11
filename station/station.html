@@ -253,6 +253,13 @@ html.kiosk .screen { border-radius: 0; }
 
 /* item lookup (tapped equipment without a badge) */
 .lookup { flex: 1; display: grid; grid-template-columns: 1.15fr 1fr; gap: 3cqw; padding: 3cqw 4cqw; align-items: center; }
+#saver.on { position: absolute; inset: 0; z-index: 60; background: #000; cursor: none; }
+#saver .sv { position: absolute; display: flex; flex-direction: column; gap: 1cqw; color: #9aa3ad; transition: left 2s ease, top 2s ease; }
+#saver .sv img { max-width: 26cqw; max-height: 9cqw; object-fit: contain; opacity: .55; align-self: flex-start; }
+#saver .sv b { font-size: 3cqw; color: #9aa3ad; }
+#saver .t { font-family: var(--display); font-weight: 800; font-size: 9cqw; line-height: 1; color: #c9d0d8; letter-spacing: -.02em; }
+#saver .h { font-size: 2.2cqw; }
+@media (prefers-reduced-motion: reduce) { #saver .sv { transition: none; } }
 .lk-cat { font-size: 1.8cqw; letter-spacing: .08em; text-transform: uppercase; color: var(--screen-muted); font-weight: 700; }
 .lk-name { font-family: var(--display); font-weight: 700; font-size: 7cqw; line-height: .95; margin: .4cqw 0 1.4cqw; }
 .pill { display: inline-block; font-weight: 700; font-size: 2.1cqw; letter-spacing: .06em; padding: .6cqw 1.6cqw; border-radius: 99px; }
@@ -1256,8 +1263,8 @@ const initials = (n) => (n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(
 /* ---------- Rendering ---------- */
 function render() {
   const sc = $("#screen");
-  sc.innerHTML = `<div class="topbar" id="top"></div><div class="main" id="main"></div><div class="statusbar" id="status"></div><div id="layer"></div>`;
-  renderTop(); renderMain(); renderStatus(); renderLayer();
+  sc.innerHTML = `<div class="topbar" id="top"></div><div class="main" id="main"></div><div class="statusbar" id="status"></div><div id="layer"></div><div id="saver"></div>`;
+  renderTop(); renderMain(); renderStatus(); renderLayer(); renderSaver();
 }
 function renderTop() {
   const el = $("#top"); if (!el) return;
@@ -1327,6 +1334,13 @@ function renderMain() {
 }
 // The company's logo; Sonoran Point's when they have none (or it won't load).
 const SP_LOGO = "brand/logo.png", SP_LOGO_LIGHT = "brand/logo-light.png";
+// The category above an item's name, left out when the name already says it ("Battery" over "Battery 01", "Radios" over "Radio 3").
+function catLabel(cat, name) {
+  const n = (x) => String(x || "").trim().toLowerCase(), c = n(cat), nm = n(name);
+  if (!c) return "";
+  const one = c.endsWith("ies") ? c.slice(0, -3) + "y" : c.endsWith("s") ? c.slice(0, -1) : c;
+  return nm.startsWith(c) || nm.startsWith(one) ? "" : cat;
+}
 function topLogo(o) {
   const name = `<b>${esc(o?.name || "Equipment Station")}</b>`; const src = barStyle(o).logo;
   if (!src) return `<div class="toplogo name" id="logo" title="Hold for station menu">${name}</div>`;
@@ -1390,7 +1404,7 @@ function renderLookup(el) {
   el.innerHTML = `
     <div class="lookup">
       <div>
-        <div class="lk-cat">${esc(i.equipment.category || term().equipment)}</div>
+        ${catLabel(i.equipment.category, i.equipment.name) ? `<div class="lk-cat">${esc(catLabel(i.equipment.category, i.equipment.name))}</div>` : ""}
         <div class="lk-name">${esc(i.equipment.name)}</div>
         <span class="pill ${pill[0]}">${pill[1]}</span>
         <p class="lk-who">${who}</p>
@@ -1944,6 +1958,7 @@ async function flush() {
 const SESSION_MS = 20000;
 function handleTag(raw) {
   const uid = normUid(raw); if (uid.length < 4) return;
+  wake();   // a tap wakes the screen and carries on as usual
   flashReader();
   if (S.overlay) return;
   if (S.saved.paused && S.screen !== "setup") { beep("bad"); return toast("Station paused", "Nothing is being recorded right now. Ask your manager."); }
@@ -2584,7 +2599,7 @@ function itemHtml() {
   const label = { available: "Available", checked_out: "Checked out", lost: "Lost", maintenance: "In maintenance", retired: "Retired" }[st];
   const pill = st === "lost" || st === "retired" ? "lost" : st === "maintenance" ? "maint" : i.holder ? "out" : "in";
   return `<div class="detail"><div>
-      <div class="lk-cat">${esc(i.equipment.category || "")}</div><h3>${esc(i.equipment.name)}</h3>
+      ${catLabel(i.equipment.category, i.equipment.name) ? `<div class="lk-cat">${esc(catLabel(i.equipment.category, i.equipment.name))}</div>` : ""}<h3>${esc(i.equipment.name)}</h3>
       <span class="pill ${pill}">${esc(label.toUpperCase())}</span>
       ${i.holder ? `<p>${st === "lost" ? "Last with" : "With"} <b>${esc(i.holder.name)}</b> since ${esc(fmtTime(i.checked_out_at))}</p>` : ""}
       ${i.problem ? `<p class="lk-prob ${i.problem.blocks_checkout ? "stop" : ""}">Reported: <b>${esc(i.problem.reason)}</b>${i.problem.blocks_checkout ? " · can't be checked out" : ""}</p>` : ""}
@@ -2930,6 +2945,38 @@ $("#resetYes").addEventListener("click", () => {
   S.saved = { mode: "demo", url: "", anonKey: "", deviceKey: null, config: null, cache: null, queue: [], lastSync: null, syncIssues: [] };
   S.session = null; S.staff = null; $("#newCodeMsg").hidden = true; applyBrand(); wizStart(); render();
 });
+
+/* ---- Screen saver: after a while on the waiting screen, a dark screen with the time that moves around, so nothing
+   stays in one place long enough to mark the display. Any touch wakes it; a badge or tag tap wakes it and goes straight on. */
+const SAVER_MS = 10 * 60000;
+let lastActive = Date.now();
+function wake() { lastActive = Date.now(); if (S.saver) { S.saver = false; renderSaver(); } }
+function saverDue() {
+  return !S.saver && S.screen === "idle" && !S.overlay && !S.session && !S.staff && !S.saved.paused && S.saved.deviceKey
+    && Date.now() - lastActive > (S.saverAfter ?? SAVER_MS);
+}
+function renderSaver() {
+  const el = $("#saver"); if (!el) return;
+  if (!S.saver) { el.className = ""; el.innerHTML = ""; return; }
+  const o = S.saved.config?.organization, now = clock.now();
+  const time = new Intl.DateTimeFormat("en-US", { timeZone: tz(), hour: "numeric", minute: "2-digit" }).format(new Date(now));
+  if (!S.saverSpot || Date.now() - S.saverSpot.at > 30000) S.saverSpot = { at: Date.now(), x: 8 + Math.random() * 44, y: 10 + Math.random() * 50 };
+  el.className = "on";
+  el.innerHTML = `<div class="sv" style="left:${S.saverSpot.x.toFixed(1)}%;top:${S.saverSpot.y.toFixed(1)}%">
+      ${o?.logo_dark_url ? `<img src="${esc(o.logo_dark_url)}" alt="">` : `<b>${esc(o?.name || "")}</b>`}
+      <span class="t">${esc(time)}</span><span class="h">Tap your badge to start</span></div>`;
+}
+["pointerdown", "keydown"].forEach((ev) => document.addEventListener(ev, (e) => {
+  if (S.saver && e.type === "pointerdown" && e.target.closest?.("#saver")) { e.preventDefault(); e.stopPropagation(); }
+  wake();
+}, true));
+document.addEventListener("click", (e) => { if (e.target.closest?.("#saver")) { e.preventDefault(); e.stopPropagation(); } }, true);
+function saverTick() {
+  if (S.screen !== "idle" || S.session || S.staff || S.overlay) lastActive = Math.max(lastActive, Date.now() - 1000);   // busy screens count as activity
+  if (saverDue()) { S.saver = true; S.saverSpot = null; renderSaver(); }
+  else if (S.saver) renderSaver();   // keep the time current and move it every 30 seconds
+}
+setInterval(saverTick, 5000);
 
 function syncSoundSwitch() { $("#sound").checked = soundOn(); }
 $("#sound").addEventListener("change", (e) => { S.saved.sound = e.target.checked; persist(); if (e.target.checked) beep("ok"); });
