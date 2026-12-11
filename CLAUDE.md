@@ -37,7 +37,8 @@ See README.md for the full product description.
 - Signed releases: `deploy/build.py` signs latest.json (Ed25519 over `release_message`, field `sig`) with the `STATION_SIGNING_KEY`
   GitHub secret (PEM, via openssl). The public half is `station/pi/release_key.pub` (installed on Pis at /opt/sp-station/release_key.pub);
   with it present the updater refuses unsigned/badly signed releases, and CI fails if the secret is missing or doesn't match.
-- First real station being built (2026-12-09, monitor instead of the touchscreen for now). New Pis: `station/pi/install.sh`, published by
+- First real station built and working (2026-12-11: Pi + PN532 over I2C + I2S amp; installer ran on current Pi OS, which needed gpiod and
+  quiet raspi-config calls). Pin map in `station/pi/README.md`. 10" Touch Display 2 still to fit. New Pis: `station/pi/install.sh`, published by
   the build as `app.sonoranpoint.com/station-release/install.zip` (app + updater + key, Wi-Fi helper, NFC service, kiosk autostart via
   labwc `station-kiosk` with `--autoplay-policy=no-user-gesture-required`, no screen blanking, unattended-upgrades). Rerun it to update the Pi programs.
 - Sounds (`beep`): on unless `S.saved.sound === false`; Admin menu › Station "Sounds" row (Test plays ok/ret/bad even when off, Turn off/on).
