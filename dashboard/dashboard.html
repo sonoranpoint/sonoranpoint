@@ -2409,9 +2409,10 @@ function vShifts() {
   const byDay = {};
   reps.forEach((r) => { (byDay[dayKey(r.day)] = byDay[dayKey(r.day)] || []).push(r); });
   const crewN = (id) => DB.employees.filter((e) => e.active && e.shifts.includes(id)).length;
-  const shiftList = DB.shifts.filter((x) => inView(x.contract));
+  const inScope = DB.shifts.filter((x) => inView(x.contract)), unused = inScope.filter((x) => !x.active).length;
+  const shiftList = inScope.filter((x) => x.active || S.f.shiftsUnused);   // shifts not in use are hidden unless asked for
   return head("Shifts", "Who works when, and what each crew hadn't returned by the end of their shift.", `<span class="actions"><button class="btn" data-act="csvReports">${ic("download")}Download reports</button>${has("shifts") ? `<button class="btn primary" data-open="shiftForm:">Add a shift</button>` : ""}</span>`) +
-    `<section class="panel"><div class="panel-h"><h2>Shifts</h2>${(has("people") || has("shifts")) ? "" : `<span class="muted" style="font-size:13px">View Only</span>`}</div><div class="tablewrap"><table class="tbl">
+    `<section class="panel"><div class="panel-h"><h2>Shifts</h2>${unused ? `<label class="checks" style="margin-left:auto;font-size:13.5px"><input type="checkbox" id="shiftsUnused" ${S.f.shiftsUnused ? "checked" : ""}> Show not in use (${unused})</label>` : ""}${(has("people") || has("shifts")) ? "" : `<span class="muted" style="font-size:13px">View Only</span>`}</div><div class="tablewrap"><table class="tbl">
       <thead><tr><th>Shift</th><th>Time</th><th>Days</th><th>Grace</th><th>Crew</th><th></th></tr></thead><tbody>
       ${shiftList.map((x) => `<tr ${x.active ? "" : 'style="opacity:.6"'}><td><b>${esc(x.name)}</b>${x.active ? "" : ` <span class="chip quiet">Not in use</span>`}${x.contract ? `<span class="sub">${esc(contractName(x.contract))}</span>` : ""}</td>
         <td>${fmtClock(x.start)} to ${fmtClock(x.end)}${x.end < x.start ? ` <span class="muted">(next day)</span>` : ""}</td><td>${esc(daysText(x.days))}</td>
@@ -3025,6 +3026,7 @@ document.addEventListener("input", (e) => {
 document.addEventListener("change", (e) => {
   const t = e.target;
   if (t.id === "viewSel") { S.view = t.value || null; try { localStorage.setItem("sp.view." + (DB.org.id || "demo"), S.view || ""); } catch {} S.drawer = null; return render(); }
+  if (t.id === "shiftsUnused") { S.f.shiftsUnused = t.checked; return render(); }
   if (t.id === "empInactive") { S.f.empInactive = t.checked; return render(); }
   if (t.id === "switchOrg") { S.drawer = null; return openCompany(t.value); }
   if (t.id === "actDay") { S.f.actDay = t.value; S.f.actShow = 150;

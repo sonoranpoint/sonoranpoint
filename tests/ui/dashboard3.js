@@ -48,7 +48,13 @@ const setChecks = (name, vals) => doc.querySelectorAll(`.drawer input[name="${na
   // stop using
   const swid = E("DB.shifts.find(s => s.name === 'Swing').id");
   await click(`[data-open="shiftForm:${swid}"]`); await click('[data-act="askStopShift"]'); await click('[data-act="doShiftActive"]');
-  check(E("DB.shifts.find(s => s.name === 'Swing').active") === false && /Not in use/.test(page()), "stop using a shift");
+  check(E("DB.shifts.find(s => s.name === 'Swing').active") === false, "stop using a shift");
+  await click('[data-act="close"]');
+  const swRow = () => [...doc.querySelectorAll("main .tbl tbody tr")].some((r) => /Swing/.test(r.textContent));
+  check(!swRow() && /Show not in use \(1\)/.test(page()), "a shift not in use is hidden from the list, with a switch to show it");
+  const tg = doc.querySelector("#shiftsUnused"); tg.checked = true; tg.dispatchEvent(new dom.window.Event("change", { bubbles: true })); await sleep(50);
+  check(swRow() && /Not in use/.test(page()), "the switch shows it again, marked Not in use");
+  tg.checked = false; doc.querySelector("#shiftsUnused").checked = false; doc.querySelector("#shiftsUnused").dispatchEvent(new dom.window.Event("change", { bubbles: true })); await sleep(50);
   await go("employees"); await click('[data-act="newEmp"]');
   check(!/Swing/.test(drawer()) && /Morning/.test(drawer()), "stopped shift hidden when adding an employee");
   await click('[data-act="close"]');
