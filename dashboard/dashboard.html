@@ -882,7 +882,7 @@ function buildDemo() {
   const I = (eq, kind, at, by, extra = {}) => insp.push({ id: "in" + (insp.length + 1), eq, kind, at, by, checklist: equipment.find((q) => q.id === eq).checklist === "ck1" ? checklists[0].name : checklists[1].name,
     results: okAll(equipment.find((q) => q.id === eq).checklist), problems: 0, oos: false, oos_tag: null, notes: null, ...extra });
   I("v1", "pre", day0 - 18 * HOUR, "Marcus Bell"); I("v1", "post", day0 - 9.5 * HOUR, "Marcus Bell");
-  I("v1", "pre", Math.max(day0 + 4.6 * HOUR, now - 6 * HOUR), "Priya Shah");
+  I("v1", "pre", Math.max(day0, Math.min(day0 + 4.6 * HOUR, now - 60000)), "Priya Shah");   // earlier today, never in the future (just after midnight too)
   { const r = okAll("ck1"); const h = r.find((x) => x.item === "hose"); Object.assign(h, { ok: false, note: "Drain valve drips when closed", photos: ["demo-ph1"] });
     I("v2", "pre", day0 - 20 * HOUR, "Omar Haddad", { results: r, problems: 1, oos: true, oos_tag: "demo-ph2", notes: "Tagged out with Delta OOS tag" }); }
   equipment.find((q) => q.id === "v2").status = "maintenance";

@@ -71,7 +71,9 @@ grep -q '^dtparam=i2c_arm=on' /boot/firmware/config.txt 2>/dev/null || echo 'dtp
 grep -q '^i2c-dev' /etc/modules 2>/dev/null || echo 'i2c-dev' >> /etc/modules
 modprobe i2c-dev 2>/dev/null || true
 [ -x /opt/station-nfc/bin/python ] || python3 -m venv /opt/station-nfc
-/opt/station-nfc/bin/pip install -q --upgrade adafruit-circuitpython-pn532 adafruit-blinka pyserial
+# Blinka needs gpiod v2 on newer Pi OS (and on every Pi 5). Its wheel needs the C compiler only if none fits this Pi.
+apt-get install -y -q python3-dev gcc
+/opt/station-nfc/bin/pip install -q --upgrade adafruit-circuitpython-pn532 adafruit-blinka pyserial 'gpiod>=2.2.2,<3' 
 install -m 755 nfc_reader.py /usr/local/bin/station-nfc-reader
 cat > /etc/systemd/system/station-nfc-reader.service <<'UNIT'
 [Unit]
@@ -120,12 +122,12 @@ step "Security updates"
 dpkg-reconfigure -f noninteractive unattended-upgrades || true
 
 step "Checks"
-sleep 3
+sleep 6
 ok() { printf '  %-22s %s\n' "$1" "$2"; }
 ok "Station app" "$(curl -fs http://127.0.0.1/update/status || echo 'NOT RUNNING: journalctl -u station-updater')"
 ok "Wi-Fi helper" "$(curl -fs http://127.0.0.1:8765/wifi/status >/dev/null && echo running || echo 'NOT RUNNING: journalctl -u station-wifi-helper')"
 ok "NFC reader" "$(curl -fs http://127.0.0.1:8766/nfc/status || echo 'NOT RUNNING: journalctl -u station-nfc-reader')"
-ok "PN532 on I2C" "$(i2cdetect -y 1 2>/dev/null | grep -q ' 24' && echo found || echo 'not found (fine if it is not wired yet)')"
+ok "PN532 on I2C" "$( [ -e /dev/i2c-1 ] || echo 'I2C turns on after a reboot: run this again after sudo reboot'; [ -e /dev/i2c-1 ] && { i2cdetect -y 1 2>/dev/null | grep -q ' 24' && echo found || echo 'not found: check the switches (1 ON, 2 OFF) and wires'; } )"
 echo
 echo "Done. Restart with:  sudo reboot"
 echo "The station opens full screen. Alt+F4 closes it for a moment; it comes back by itself."
