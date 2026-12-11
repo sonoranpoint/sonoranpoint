@@ -126,6 +126,18 @@ The display's video and touch go over the DSI ribbon; only its power uses the he
 turn it to landscape in Control Centre › Screens (DSI-1 › Orientation › Left or Right). Unplug any HDMI monitor so the station
 opens on the touchscreen. The station keeps its 5:3 shape, so a 16:10 screen shows thin black bars top and bottom.
 
+## Clock battery (Pi 5)
+
+Offline taps are stamped with the Pi's clock. Without a battery, a Pi that lost power starts up at the time it was last shut
+down and only corrects itself once it reaches the internet, so taps made before that get the wrong time.
+
+1. Plug the official Raspberry Pi RTC battery (rechargeable lithium manganese, ML-2020) into the 2-pin **BAT** connector next to
+   the USB-C port.
+2. Turn on charging: add `dtparam=rtc_bbat_vchg=3000000` to `/boot/firmware/config.txt` and reboot. Only do this with the
+   official rechargeable battery. Never charge a plain CR2032 coin cell.
+3. Check it: `cat /sys/devices/platform/soc/soc:rpi_rtc/rtc/rtc0/charging_voltage` shows `3000000`, and `sudo hwclock -r` shows
+   the right time.
+
 ## Built-in NFC reader (PN532, e.g. HiLetgo PN532 NFC Module V3)
 
 Reads NTAG213/215/216 stickers and MIFARE Classic / Ultralight cards and fobs (13.56 MHz).
