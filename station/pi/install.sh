@@ -7,6 +7,9 @@
 #   unzip -o install.zip -d sp-station && cd sp-station && sudo ./install.sh
 set -euo pipefail
 cd "$(dirname "$0")"
+# raspi-config's options differ between Pi OS versions, and an unknown one opens a dialog that stops the install.
+# Run it with no terminal so it can only succeed or fail quietly.
+rc() { setsid -w raspi-config nonint "$@" </dev/null >/dev/null 2>&1 || echo "  (raspi-config $* not available here; skipped)"; }
 step() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 [ "$(id -u)" = 0 ] || { echo "Run it with sudo:  sudo ./install.sh"; exit 1; }
 KUSER=${SUDO_USER:-}
@@ -63,7 +66,10 @@ WantedBy=multi-user.target
 UNIT
 
 step "NFC reader (PN532 on I2C)"
-raspi-config nonint do_i2c 0 || true
+rc do_i2c 0
+grep -q '^dtparam=i2c_arm=on' /boot/firmware/config.txt 2>/dev/null || echo 'dtparam=i2c_arm=on' >> /boot/firmware/config.txt
+grep -q '^i2c-dev' /etc/modules 2>/dev/null || echo 'i2c-dev' >> /etc/modules
+modprobe i2c-dev 2>/dev/null || true
 [ -x /opt/station-nfc/bin/python ] || python3 -m venv /opt/station-nfc
 /opt/station-nfc/bin/pip install -q --upgrade adafruit-circuitpython-pn532 adafruit-blinka pyserial
 install -m 755 nfc_reader.py /usr/local/bin/station-nfc-reader
@@ -98,9 +104,13 @@ while true; do
 done
 EOF
 chmod 755 /usr/local/bin/station-kiosk
-raspi-config nonint do_boot_behaviour B4 || true     # log in to the desktop automatically
-raspi-config nonint do_wayland W3 2>/dev/null || true # labwc desktop (the default on newer Pi OS)
-raspi-config nonint do_blanking 1 || true            # never blank the screen
+rc do_boot_behaviour B4      # log in to the desktop automatically
+if [ -d /etc/lightdm ]; then           # and the direct way, for versions where that option is named differently
+  mkdir -p /etc/lightdm/lightdm.conf.d
+  printf '[Seat:*]\nautologin-user=%s\n' "$KUSER" > /etc/lightdm/lightdm.conf.d/50-sp-station.conf
+fi
+rc do_wayland W3                       # labwc desktop (the default on newer Pi OS)
+rc do_blanking 1                       # never blank the screen
 mkdir -p "$KHOME/.config/labwc"
 AUTO="$KHOME/.config/labwc/autostart"
 touch "$AUTO"; grep -q station-kiosk "$AUTO" || echo "/usr/local/bin/station-kiosk &" >> "$AUTO"
