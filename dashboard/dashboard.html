@@ -638,6 +638,34 @@ button.ev { width: 100%; background: none; border-left: 0; border-right: 0; bord
   .iconbtn { width: 40px; height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) { .side { transition: none; } }
+/* Redesign 2026-12: section tabs, Add menu, Home */
+.sectabs { display: flex; gap: 26px; border-bottom: 1px solid var(--line); margin: 0 0 20px; overflow-x: auto; }
+.sectabs a { padding: 10px 0 12px; border-bottom: 3px solid transparent; color: var(--muted); font-weight: 600; font-size: 15px; text-decoration: none; white-space: nowrap; }
+.sectabs a:hover { color: var(--ink); } .sectabs a.on { color: var(--ink); border-bottom-color: var(--brand); font-weight: 700; }
+.addwrap { position: relative; } .addbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; }
+.addbtn svg { width: 18px; height: 18px; }
+.addpop { right: 0; left: auto; width: 320px; padding: 6px; }
+.addpop [role=menuitem] { display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: none; text-align: left; color: var(--ink); text-decoration: none; font: inherit; cursor: pointer; }
+.addpop [role=menuitem]:hover, .addpop [role=menuitem]:focus-visible { background: var(--surface-2); }
+.addpop [role=menuitem] svg { width: 20px; height: 20px; flex: 0 0 20px; margin-top: 2px; color: var(--brand-text); }
+.addpop b { display: block; font-size: 14.5px; } .addpop small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 1px; }
+.needs .need { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 13px 20px; border-top: 1px solid var(--line); }
+.needs .need .chip { min-width: 74px; justify-content: center; } .needs .need.seen { opacity: .75; }
+.needs .need .t { flex: 1 1 260px; min-width: 0; } .needs .need .t b { display: block; font-size: 15px; }
+.needs .need .sub, .who .sub { display: block; color: var(--muted); font-size: 13.5px; margin-top: 2px; }
+.who { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; padding: 10px 20px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
+.who:hover { background: var(--surface-2); } .who b { font-size: 15px; }
+.who .av { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--brand-soft); color: var(--brand-text); }
+.who .av.bad { background: var(--bad-bg); color: var(--bad); } .who .when { font-size: 13px; color: var(--muted); } .who .when.bad { color: var(--bad); font-weight: 700; }
+.todayn { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 4px 20px 6px; }
+.todayn div { background: var(--surface-2); border-radius: 12px; padding: 12px 14px; } .todayn b { display: block; font-family: var(--head); font-size: 26px; line-height: 1.1; }
+.todayn span { color: var(--muted); font-size: 13px; }
+.recent { list-style: none; margin: 8px 0 0; padding: 4px 20px 12px; display: flex; flex-direction: column; gap: 9px; font-size: 14px; }
+.recent li { display: flex; gap: 12px; } .recent time { flex: 0 0 66px; color: var(--muted); }
+.linkish { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--ink); cursor: pointer; } .linkish:hover { text-decoration: underline; }
+.lastrep { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100%; padding: 12px 20px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.lastrep svg { width: 18px; height: 18px; color: var(--muted); } .lastrep > span:first-of-type { flex: 1; }
+@media (max-width: 720px) { .addbtn span { display: none; } }
 </style>
 
 <div class="app" id="app"></div>
@@ -1634,6 +1662,7 @@ const ICON = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
   moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>', monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>', check: '<path d="M20 6 9 17l-5-5"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>', wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>', mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>', download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
   user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>', upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
   tag: '<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r="1.5"/>', logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
 };
 const ic = (k, cls = "") => `<svg ${cls ? `class="${cls}" ` : ""}viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
@@ -1641,15 +1670,37 @@ const initialsOf = (n) => String(n || "?").replace(/@.*/, "").split(/[\s._-]+/).
 const firstName = (n) => (String(n || "").includes("@") ? n.split("@")[0] : String(n || "")).split(" ")[0];
 
 // Which menu item a page belongs to (import and label pages sit under Equipment or Employees).
-const navKey = () => S.route === "labels" ? (S.lab?.kind || "equipment") : S.route.replace("import-", "");
+// Five places plus Settings (redesign 2026-12). Pages that used to be in the menu are tabs inside a place (SECTIONS).
+const SECTIONS = {
+  employees: () => [["employees", "Everyone"], ["shifts", "Shifts"], ...(has("team") ? [["team", "Dashboard access"]] : [])],
+  activity: () => [["activity", "Activity"], ["alerts", "Alerts and problems"], ...(DB.checklists ? [["vehicles", "Vehicle checks"]] : [])],
+};
+const SECTION_OF = { employees: "employees", shifts: "employees", team: "employees", activity: "activity", alerts: "activity", vehicles: "activity" };
+const navKey = () => { const r = S.route === "labels" ? (S.lab?.kind || "equipment") : S.route.replace("import-", ""); return SECTION_OF[r] || r; };
+function sectionTabs() {
+  const sec = SECTION_OF[S.route]; if (!sec) return "";
+  const tabs = SECTIONS[sec](); if (tabs.length < 2) return "";
+  return `<nav class="sectabs" aria-label="${sec === "employees" ? "People" : "Reports"}">${tabs.map(([r, l]) => `<a href="#${r}" ${S.route === r ? 'aria-current="page" class="on"' : ""}>${l}</a>`).join("")}</nav>`;
+}
+// The Add button at the top of every page: one place for everything that can be added, by what you're allowed to do.
+function addMenu() {
+  const items = [has("equipment") && `<button data-act="newEq" role="menuitem">${ic("box")}<span><b>Equipment</b><small>Batteries, radios, keys, vehicles</small></span></button>`,
+    has("people") && `<button data-act="newEmp" role="menuitem">${ic("user")}<span><b>A person</b><small>Gets a badge, and a sign-in if needed</small></span></button>`,
+    has("stations") && `<button data-act="addStationGo" role="menuitem">${ic("station")}<span><b>A station</b><small>Gives you a code to connect it</small></span></button>`,
+    has("shifts") && `<button data-open="shiftForm:" role="menuitem">${ic("calendar")}<span><b>A shift</b><small>Times and the crew on it</small></span></button>`,
+    has("equipment") && `<a href="#import-equipment" role="menuitem">${ic("upload")}<span><b>Import from a spreadsheet</b><small>Equipment or people, many at once</small></span></a>`].filter(Boolean);
+  if (!items.length) return "";
+  return `<div class="addwrap"><button class="btn primary addbtn" data-act="addMenu" aria-haspopup="true" aria-expanded="${S.pop === "add"}">${ic("plus")}<span>Add</span></button>
+    <div class="pop addpop" role="menu" ${S.pop === "add" ? "" : "hidden"}>${items.join("")}</div></div>`;
+}
 function render() {
   document.title = DB.org?.name && (!LIVE || S.ready) ? `${DB.org.name} · Sonoran Point` : "Sonoran Point";
   if (LIVE && !S.ready) return renderAuth();
   if (DEEP && applyDeep()) return;
   if (termsGate()) return renderTerms();
-  const open = api.alerts().filter((a) => !a.resolved_at && !a.ack_at).length + api.problems().filter((p) => !p.cleared_at).length;
-  const nav = [["overview", "Dashboard", "home"], ["equipment", "Equipment", "box"], ["activity", "Activity", "list"], ["employees", "Employees", "users"],
-    ["stations", "Stations", "station"], ["shifts", "Shifts", "calendar"], ...(DB.checklists ? [["vehicles", "Vehicles", "truck"]] : []), ["alerts", "Alerts", "bell", open], "-", ["settings", "Settings", "sliders"], ...(has("team") ? [["team", "Team access", "shield"]] : [])];
+  const open = attentionItems().filter((x) => !x.acked).length;
+  const nav = [["overview", "Home", "home", open], ["equipment", "Equipment", "box"], ["employees", "People", "users"], ["stations", "Stations", "station"],
+    ["activity", "Reports", "list"], "-", ["settings", "Settings", "sliders"]];
   if (S.route === "team" && !has("team")) S.route = "overview";
   const many = LIVE && L.companies.length > 1;
   $("#app").className = "app" + (S.navOpen ? " navopen" : "");
@@ -1668,7 +1719,7 @@ function render() {
         ${viewSwitch()}
         <div class="gsearch" role="search">${ic("search")}<input type="search" id="gsearch" placeholder="Search equipment or people…" aria-label="Search equipment or people" autocomplete="off" value="${esc(S.gq || "")}">
           <div class="pop" id="gsResults" role="listbox" ${S.gq ? "" : "hidden"}>${S.gq ? searchResults(S.gq) : ""}</div></div>
-        <a class="iconbtn" href="#alerts" aria-label="${open ? `${open} open alert${open === 1 ? "" : "s"}` : "Alerts"}">${ic("bell")}${open ? `<span class="badge">${open > 99 ? "99+" : open}</span>` : ""}</a>
+        ${addMenu()}
         <div class="account"><button type="button" data-act="acctMenu" aria-haspopup="true" aria-expanded="${S.pop === "acct"}"><span class="avatar" aria-hidden="true">${esc(initialsOf(DB.me.name))}</span><span class="nm">${esc(DB.me.name.includes("@") ? DB.me.name.split("@")[0] : DB.me.name)}</span>${ic("chevDown")}</button>
           <div class="pop" role="menu" ${S.pop === "acct" ? "" : "hidden"}>
             <div class="who"><b>${esc(DB.me.name)}</b><small>${esc(roleLabel(DB.me))} · ${esc(DB.org.name)}</small></div>
@@ -1678,7 +1729,7 @@ function render() {
             <a href="mailto:${esc(SP.support)}">${ic("help")}Help and support</a>
           </div></div>
       </header>
-      <div class="wrap">${accountNote()}${VIEWS[S.route]()}</div></main>`;
+      <div class="wrap">${accountNote()}${sectionTabs()}${VIEWS[S.route]()}</div></main>`;
   renderLayer();
 }
 function viewSwitch() {
@@ -1750,30 +1801,34 @@ function openDrawer(kind, id) { if (S.drawer?.kind !== kind || S.drawer?.id !== 
 function head(title, sub, right = "") { return `<div class="head"><div><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ""}</div>${right}</div>`; }
 
 /* ---------------- Overview ---------------- */
-function vOverview() {
-  const eq = api.equipment(), al = api.alerts(), st = api.stations();
-  const out = eq.filter((q) => q.holder && q.status !== "lost");
-  const overdue = eq.filter((q) => q.is_overdue), ext = eq.filter((q) => q.is_extended), lost = eq.filter((q) => q.status === "lost");
-  const online = st.filter((s) => s.online).length, active = st.filter((s) => !s.revoked && !s.pending).length;
-  const attention = [
+// Everything on Home's "Needs attention" list (the Home menu badge counts the ones nobody has marked seen).
+function attentionItems() {
+  const eq = api.equipment(), al = api.alerts(), st = api.stations(), lost = eq.filter((q) => q.status === "lost");
+  return [
     // One line per item, even when it's both overdue and out too long.
     ...Object.values(al.filter((a) => !a.resolved_at).reduce((m, a) => { (m[a.eq] = m[a.eq] || []).push(a); return m; }, {})).map((list) => {
       const a = list[0], od = list.some((x) => x.kind === "overdue"), ack = list.find((x) => x.ack_at);
       return { sev: od ? "bad" : "warn", at: Math.max(...list.map((x) => x.raised_at)),
-        title: `${a.equipment} ${od ? "is overdue" : "is out too long"}`,
+        label: od ? "Overdue" : "Out too long", title: `${a.equipment} ${od ? "is overdue" : "is out too long"}`,
         sub: `With ${a.employee} since ${fmtWhen(a.out_at)} (${dur((Date.now() - a.out_at) / HOUR)})${ack ? ` · Seen by ${ack.ack_by}${ack.notes ? ": " + ack.notes : ""}` : ""}`,
         open: ["equipment", a.eq], acked: list.every((x) => x.ack_at) };
     }),
-    ...api.problems().filter((p) => !p.cleared_at).map((p) => ({ sev: p.blocks ? "bad" : "warn", at: p.at, icon: "wrench", title: `${p.equipment}: ${p.reason}`,
+    ...api.problems().filter((p) => !p.cleared_at).map((p) => ({ sev: p.blocks ? "bad" : "warn", at: p.at, icon: "wrench", label: "Problem", title: `${p.equipment}: ${p.reason}`,
       sub: `Reported by ${p.by}${p.place ? " at " + p.place : ""}, ${ago(p.at)}.${p.blocks ? " Can't be checked out until it's cleared." : ""}${p.notes ? ` “${p.notes}”` : ""}`,
       open: ["equipment", p.eq] })),
     ...vehicles().flatMap((v) => v.state.flags.filter((f) => f !== "open_problems" && !(f === "out_of_service" && v.state.flags.includes("open_problems"))).map((f) => ({
-      sev: VFLAG[f]?.[0] || "warn", at: v.state.pre?.at || Date.now(), icon: "truck", title: `${v.name}: ${VFLAG[f]?.[1] || f}`,
+      sev: VFLAG[f]?.[0] || "warn", at: v.state.pre?.at || Date.now(), icon: "truck", label: "Vehicle", title: `${v.name}: ${VFLAG[f]?.[1] || f}`,
       sub: f === "out_of_service" ? "Marked out of service. Put it back in service once it's fixed." : `Last pre-shift ${v.state.pre ? `${fmtWhen(v.state.pre.at)} by ${v.state.pre.by}` : "never"}; last post-shift ${v.state.post ? `${fmtWhen(v.state.post.at)} by ${v.state.post.by}` : "never"}.`,
       open: ["equipment", v.id] }))),
-    ...lost.map((q) => ({ sev: "bad", at: q.lost_at, title: `${q.name} is lost`, sub: `Last with ${q.holderName || "unknown"}. Whoever finds it can tap it at a station.`, open: ["equipment", q.id] })),
-    ...st.filter((s) => !s.online && !s.revoked && !s.pending).map((s) => ({ sev: "warn", at: s.last_seen, title: `${s.name} is offline`, sub: `Last seen ${ago(s.last_seen)}. Taps are saved on the station and sync when it reconnects.`, open: ["station", s.id] })),
+    ...lost.map((q) => ({ sev: "bad", at: q.lost_at, label: "Lost", title: `${q.name} is lost`, sub: `Last with ${q.holderName || "unknown"}. Whoever finds it can tap it at a station.`, open: ["equipment", q.id] })),
+    ...st.filter((s) => !s.online && !s.revoked && !s.pending).map((s) => ({ sev: "quiet", at: s.last_seen, label: "Station", title: `${s.name} is offline`, sub: `Last connected ${ago(s.last_seen)}. Taps are stored on the station and will sync when it reconnects.`, open: ["station", s.id] })),
   ].sort((a, b) => (!!a.acked - !!b.acked) || (b.at - a.at));
+}
+function vOverview() {
+  const eq = api.equipment(), st = api.stations();
+  const out = eq.filter((q) => q.holder && q.status !== "lost");
+  const online = st.filter((s) => s.online).length, active = st.filter((s) => !s.revoked && !s.pending).length;
+  const attention = attentionItems();
   const reports = api.shiftReports().filter((r) => !r.inProgress);
   const last = reports[0];
   const act = api.activity();
@@ -1785,38 +1840,35 @@ function vOverview() {
   const lastOut = {}; for (const x of act) if (x.action === "checkout" && !(x.eq in lastOut)) lastOut[x.eq] = x.place;
   const stStats = (s) => ({ taps: act.filter((x) => x.place === s.name && x.at >= today0).length, out: out.filter((q) => lastOut[q.id] === s.name).length });
   const offline = live.filter((s) => !s.online && !s.pending).length;
-  return head(`${greet}, ${esc(firstName(DB.me.name))}`, `Here's what's happening at your stations today.`) + gettingStarted() + `
-    <div class="stats">
-      <a class="stat" href="#equipment" data-filter="all"><span class="ic">${ic("box")}</span><div><span>Equipment</span><b>${eq.filter((q) => q.status !== "retired").length}</b>
-        <small>${eq.filter((q) => q.status === "available" && !q.holder).length} in the room now</small></div></a>
-      <a class="stat" href="#employees"><span class="ic">${ic("users")}</span><div><span>Employees</span><b>${emps.length}</b>
-        <small>${emps.filter((e) => e.out).length} with items out</small></div></a>
-      <a class="stat" href="#stations"><span class="ic">${ic("station")}</span><div><span>Stations</span><b>${online}${active ? `<span class="muted" style="font-size:18px;font-weight:700;display:inline"> / ${active}</span>` : ""}</b>
-        <small>${!active ? "None set up yet" : offline ? `<span class="pip warn"></span>${offline} offline` : `<span class="pip"></span>All online`}</small></div></a>
-      <a class="stat ${overdue.length ? "bad" : ""}" href="#equipment" data-filter="out"><span class="ic">${ic("clock")}</span><div><span>Checked out</span><b>${out.length}</b>
-        ${overdue.length ? `<small class="alert">${overdue.length} overdue${ext.length ? `, ${ext.length} out too long` : ""}</small>` : ext.length ? `<small class="alert">${ext.length} out too long</small>` : `<small class="go">View checkouts ${ic("arrowRight")}</small>`}</div></a>
-    </div>
-    ${attention.length ? `<section class="panel attn"><div class="panel-h"><h2>${ic("alert")}Needs attention</h2><a class="more" href="#alerts">All alerts</a></div>
-      <div class="list">${attention.slice(0, 6).map((x) => `<button class="ev" data-open="${x.open[0]}:${x.open[1]}">
-        <span class="tile ${x.acked ? "" : x.sev}">${ic(x.icon || (x.open[0] === "station" ? "wifiOff" : x.sev === "bad" ? "alert" : "clock"))}</span><span><b>${esc(x.title)}</b><span class="sub">${esc(x.sub)}</span></span><span class="when">${x.acked ? "Seen" : ""}</span></button>`).join("")}</div></section>` : ""}
+  // Who has what: one line per person, overdue first, then longest out.
+  const byPerson = Object.values(out.reduce((m, q) => { const k = q.holder || q.holderName || "?"; (m[k] = m[k] || { id: q.holder, name: q.holderName || "Someone", items: [], since: Infinity, late: false }).items.push(q);
+    m[k].since = Math.min(m[k].since, q.out_at || Infinity); m[k].late ||= !!q.is_overdue; return m; }, {})).sort((a, b) => (b.late - a.late) || (a.since - b.since));
+  const taps = act.filter((x) => x.at >= today0), insp = DB.checklists ? api.inspections().filter((x) => x.at >= today0) : [];
+  const need = attention.filter((x) => !x.acked).length;
+  const sub = `${out.length} item${out.length === 1 ? "" : "s"} checked out.${need ? ` ${need} need${need === 1 ? "s" : ""} attention.` : " Nothing needs attention."}`;
+  return head(`${greet}, ${esc(firstName(DB.me.name))}`, sub) + gettingStarted() + `
+    ${attention.length ? `<section class="panel attn" aria-labelledby="h-need"><div class="panel-h"><h2 id="h-need">Needs attention</h2>${attention.length > 6 ? `<a class="more" href="#alerts">All ${attention.length}</a>` : ""}</div>
+      <div class="needs">${attention.slice(0, 6).map((x) => `<div class="need ${x.acked ? "seen" : ""}">
+        <span class="chip ${x.acked || x.sev === "quiet" ? "quiet" : x.sev}">${esc(x.acked ? "Seen" : x.label || "Alert")}</span>
+        <span class="t"><b>${esc(x.title)}</b><span class="sub">${esc(x.sub)}</span></span>
+        <button class="btn sm" data-open="${x.open[0]}:${x.open[1]}" aria-label="Open: ${esc(x.title)}">Open</button></div>`).join("")}</div></section>` : ""}
     <div class="home2">
-      <div><section class="panel"><div class="panel-h"><h2>Recent activity</h2><a class="more" href="#activity">View all</a></div>
-        <div class="list">${act.slice(0, 7).map((x) => `<button class="ev" data-open="equipment:${x.eq}">
-          <span class="tile ${x.action === "checkout" ? "out" : x.flags.includes("returned_after_extended") ? "late" : "in"}">${ic(x.action === "checkout" ? "out" : "in")}</span>
-          <span><b>${esc(x.equipment)} ${esc(x.action === "checkout" ? "checked out" : x.forOther ? "returned for " + (x.previous || "someone") : "returned")}${x.flags.includes("returned_after_extended") ? ` <span class="chip warn">late</span>` : ""}${x.flags.includes("reported_problem") ? ` <span class="chip warn">had a reported problem</span>` : ""}</b>
-            <span class="sub">${esc(x.by)}${x.place ? " · " + esc(x.place) : ""}</span></span><time datetime="${new Date(x.at).toISOString()}">${esc(agoShort(x.at))}</time></button>`).join("")
-          || `<div class="empty">No taps yet. Checkouts and returns show up here as they happen at a station.</div>`}</div></section></div>
-      <div><section class="panel"><div class="panel-h"><h2>Stations</h2>${has("stations") ? `<a class="more" href="#stations">Manage stations</a>` : ""}</div>
-        <div class="list">${live.map((s) => { const k = stStats(s); return `<button class="strow" data-open="station:${s.id}">
-          <span class="pip ${s.pending ? "quiet" : s.online ? "" : "warn"}"></span>
-          <span><b>${esc(s.name)}</b><span class="sub">${s.pending ? "Waiting for setup" : s.online ? "Online" : "Offline · seen " + esc(ago(s.last_seen))}</span></span>
-          <span class="n"><b>${k.taps}</b><small>Taps today</small></span><span class="n"><b>${k.out}</b><small>Out</small></span>${ic("chevRight")}</button>`; }).join("")
-          || `<div class="empty">No stations yet.${has("stations") ? ` <a class="link" href="#stations">Add your first station</a>` : ""}</div>`}</div></section>
-        ${last ? `<section class="panel"><div class="panel-h"><h2>Last shift report</h2><a class="more" href="#shifts">All reports</a></div>
-          <button class="ev" data-open="report:${last.key}"><span class="tile">${ic("calendar")}</span>
-            <span><b>${esc(last.shift.name)} shift · ${esc(fmtDay(last.day))}</b><span class="sub">${fmtTime(last.start)} to ${fmtTime(last.end)}</span></span>
-            ${last.outstanding ? `<span class="chip ${last.stillOut ? "bad" : "warn"}">${last.outstanding} not back on time</span>` : `<span class="chip ok">All returned</span>`}</button></section>` : ""}
-      </div>
+      <section class="panel" aria-labelledby="h-out"><div class="panel-h"><h2 id="h-out">Checked out</h2>${out.length ? `<a class="more" href="#equipment" data-filter="out">See all ${out.length}</a>` : ""}</div>
+        <div class="list">${byPerson.slice(0, 6).map((p) => `<button class="who" ${p.id ? `data-open="employee:${p.id}"` : ""}>
+          <span class="av ${p.late ? "bad" : ""}" aria-hidden="true">${esc(initialsOf(p.name))}</span>
+          <span><b>${esc(p.name)}</b><span class="sub">${esc(p.items.map((q) => q.name).join(", "))}</span></span>
+          <span class="when ${p.late ? "bad" : ""}">${p.late ? "overdue" : p.since < Infinity ? "since " + esc(fmtTime(p.since)) : ""}</span></button>`).join("")
+          || `<div class="empty">Nothing is checked out right now.</div>`}</div></section>
+      <section class="panel" aria-labelledby="h-today"><div class="panel-h"><h2 id="h-today">Today</h2><a class="more" href="#activity">Reports</a></div>
+        <div class="todayn">
+          <div><b>${taps.filter((x) => x.action === "checkout").length}</b><span>checkouts</span></div>
+          <div><b>${taps.filter((x) => x.action !== "checkout").length}</b><span>returns</span></div>
+          ${DB.checklists ? `<div><b>${insp.length}</b><span>vehicle checks</span></div>` : `<div><b>${online}${active ? `/${active}` : ""}</b><span>stations online</span></div>`}
+        </div>
+        <ol class="recent">${act.slice(0, 6).map((x) => `<li><time datetime="${new Date(x.at).toISOString()}">${esc(fmtTime(x.at))}</time><span><button class="linkish" data-open="equipment:${x.eq}">${esc(x.equipment)}</button> ${x.action === "checkout" ? "checked out by" : "returned by"} ${esc(x.by)}</span></li>`).join("")
+          || `<li class="empty">No taps yet. Checkouts and returns show up here as they happen at a station.</li>`}</ol>
+        ${last ? `<button class="lastrep" data-open="report:${last.key}">${ic("calendar")}<span>Last shift: <b>${esc(last.shift.name)}</b>, ${esc(fmtDay(last.day))}</span>${last.outstanding ? `<span class="chip ${last.stillOut ? "bad" : "warn"}">${last.outstanding} not back on time</span>` : `<span class="chip ok">All returned</span>`}</button>` : ""}
+      </section>
     </div>`;
 }
 // Shown to admins on the home screen until the company is set up (or they hide it).
@@ -1829,7 +1881,7 @@ function gettingStarted() {
     ["station", "Connect your station", "Type its activation code on the station's setup screen.", st.some((s) => !s.pending && !s.revoked), "#stations", "Stations"],
     ["equipment", "Add your equipment", "Import your list from a spreadsheet, add items one by one, or add them at the station with a manager or admin fob.", DB.equipment.length > 0, "#equipment", "Equipment"],
     ["people", "Add your employees", "Import your crew from a spreadsheet or add them one by one. Each person needs a badge so the station knows who's checking out.", DB.employees.some((e) => e.role === "employee"), "#employees", "Employees"],
-    ["team", "Invite your supervisors", "They get their own sign-in to this dashboard.", team.members.length + team.invites.length > 1, "#team", "Team access"],
+    ["team", "Invite your supervisors", "They get their own sign-in to this dashboard.", team.members.length + team.invites.length > 1, "#team", "Dashboard access"],
   ];
   const done = steps.filter((x) => x[3]).length;
   if (done === steps.length) return "";
@@ -2607,7 +2659,7 @@ function vTeam() {
   const roleSel = (m) => canManageMember(m) && m.id !== DB.me.id
     ? `<select class="field" aria-label="Role for ${esc(m.name)}" data-member="${m.id}">${roleOptions(m.custom ? "role:" + m.custom : m.role)}</select>`
     : `<span class="chip ${m.role === "owner" ? "brand" : "quiet"}">${esc(roleLabel(m))}</span>`;
-  return head("Team access", "Who can sign in to this dashboard. Station fobs are separate: set those up under Employees or at a station.") + `
+  return head("Dashboard access", "Who can sign in to this dashboard. Station badges are separate: set those up under People or at a station.") + `
     <section class="panel"><div class="panel-h"><h2>Invite someone</h2></div>
       <form class="panel-b inline-form" data-form="invite">
         <input class="field" name="name" aria-label="Their name" placeholder="Their name" maxlength="60" style="max-width:200px">
@@ -2618,7 +2670,7 @@ function vTeam() {
           <span class="sub muted">They'll only see what you tick.</span></fieldset>` : ""}
       </form>
       <div class="panel-b muted" style="border-top:1px solid var(--line);font-size:13.5px">They get an email with a link that works for 14 days, only when signed in with that address.
-        You can also give an employee a role from their page under Employees. ${esc(ADMIN_NOTE)}</div></section>
+        You can also give someone a role from their page under People. ${esc(ADMIN_NOTE)}</div></section>
     <section class="panel"><div class="panel-h"><h2>People (${members.length})</h2></div><div class="tablewrap"><table>
       <thead><tr><th>Name</th><th>Role</th>${DB.contracts?.length ? `<th>Sees</th>` : ""}<th>Last signed in</th><th></th></tr></thead>
       <tbody>${members.map((m) => `<tr><td><b>${esc(m.name)}</b>${m.id === DB.me.id ? ` <span class="chip quiet">You</span>` : ""}<span class="sub">${esc(m.email)}</span></td>
@@ -2957,6 +3009,8 @@ document.addEventListener("click", async (e) => {
   if (a === "skipPass") return openCompany(L.org);
   if (a === "editName") { S.ready = false; S.drawer = null; AUTH.err = ""; AUTH.view = "name"; return renderAuth(); }
   if (a === "close") { S.drawer = null; S.confirm = null; S.formErr = null; S.formRole = null; S.formAccess = null; S.formPos = null; return renderLayer(); }
+  if (a === "addMenu") { S.pop = S.pop === "add" ? null : "add"; render(); if (S.pop) $(".addpop [role=menuitem]")?.focus(); return; }
+  if (a === "addStationGo") { S.pop = null; S.f.newStation = { code: null }; location.hash = "#stations"; if (S.route === "stations") render(); setTimeout(() => $('[data-form="station"] input')?.focus(), 50); return; }
   if (a === "newEq") { S.formErr = null; return openDrawer("eqForm", ""); }
   if (a === "editEq") { S.formErr = null; return openDrawer("eqForm", D.id); }
   if (a === "backEq") { S.formErr = null; return openDrawer("equipment", D.id); }

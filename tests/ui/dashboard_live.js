@@ -32,7 +32,7 @@ const ORG = "00000000-0000-0000-0000-00000000d3e0";
   let P = open();
   check(await P.until(() => P.doc.querySelector('[data-form="signin"]')), "dashboard asks you to sign in");
   await P.signIn("morgan@demoair.example");
-  check(await P.until(() => /Recent activity/.test(P.text()) && /Demo Air Services/.test(P.text())), "owner signs in -> their company's real data", P.text());
+  check(await P.until(() => /Checked out/.test(P.text()) && /Today/.test(P.text()) && /Demo Air Services/.test(P.text())), "owner signs in -> their company's real data", P.text());
   check(/Morgan Reyes/.test(P.text()) && /Admin/.test(P.text()) && /Sign out/.test(P.text()) && !/Demo data|Preview as/.test(P.text()), "rail shows the real person and role, no demo controls");
   P.go("equipment"); await P.until(() => /Radio/.test(P.text()));
   const nEq = Number(one(`select count(*) from equipment where org_id='${ORG}' and status <> 'retired'`));
@@ -56,8 +56,8 @@ const ORG = "00000000-0000-0000-0000-00000000d3e0";
   await P.settled(); P.click('[data-act="close"]');
 
   // employees
-  P.go("employees"); await P.until(() => P.doc.querySelector('[data-act="newEmp"]'));
-  P.click('[data-act="newEmp"]'); await P.until(() => P.doc.querySelector('[data-form^="emp:"]'));
+  P.go("employees"); await P.until(() => P.doc.querySelector('.wrap [data-act="newEmp"]'));
+  P.click('.wrap [data-act="newEmp"]'); await P.until(() => P.doc.querySelector('[data-form^="emp:"]'));
   P.set('[data-form^="emp:"] [name=first]', "Rosa"); P.set('[data-form^="emp:"] [name=last]', "Diaz"); P.set('[data-form^="emp:"] [name=number]', "E2001");
   P.set('[data-form^="emp:"] [name=badge]', "04:BA:00:00:20:01");
   const am = one(`select id from shifts where org_id='${ORG}' and name='AM'`);
@@ -162,7 +162,7 @@ const ORG = "00000000-0000-0000-0000-00000000d3e0";
   check(await V.until(() => /Welcome to Demo Air Services/.test(V.text())), "after signing in: welcome, offered a password", V.text());
   check(V.doc.querySelector('[data-form="profile"] [name=full_name]').value === "Pat Lowe", "their name is already filled in from the invite");
   V.set('[data-form="profile"] [name=full_name]', "Pat Lowe"); V.submit('[data-form="profile"]');
-  check(await V.until(() => /Recent activity/.test(V.text()) && /View Only/.test(V.text())), "they land in the dashboard as View only");
+  check(await V.until(() => /Needs attention|Checked out/.test(V.text()) && /View Only/.test(V.text())), "they land in the dashboard as View only");
   check(/Good (morning|afternoon|evening), Pat/.test(V.text()) && /Pat Lowe/.test(V.text()), "greets them by name, not email");
   check(one(`select role from org_members m join auth.users u on u.id = m.user_id where u.email='ops.office@demoair.example'`) === "viewer", "membership saved");
   V.go("equipment"); await V.until(() => /Radio/.test(V.text()));
@@ -309,7 +309,7 @@ const ORG = "00000000-0000-0000-0000-00000000d3e0";
   check(await P.until(() => one(`select barcode is not null and barcode = upper(asset_tag) from equipment where org_id='${ORG}' and name='${bare}'`) === "t"),
         "print labels saves the new barcode to the database (live)", bare);
   const K = open(); await K.signIn("kelly@demoair.example");
-  check(await K.until(() => /Recent activity/.test(K.text())), "second user signs in");
+  check(await K.until(() => /Checked out/.test(K.text())), "second user signs in");
   check(await K.until(() => K.E("DB.equipment.length") > 0) && !K.E("DB.equipment.some(q => q.name === 'Radio 02')") && K.E("DB.me.contracts.length") === 1,
         "signed in, Kelly doesn't get United BW's gear at all (the database leaves it out)");
   // Vehicles (migration 46): a checklist saved from the dashboard, a phone PIN, and an inspection with its photo.

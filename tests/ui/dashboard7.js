@@ -46,7 +46,7 @@ const change = async (el, v) => { if (typeof v === "boolean") el.checked = v; el
   check(doc.querySelectorAll(".lab-preview .slot svg.qr").length === 1 && /First of \d+/.test(page()) && !doc.querySelector('[data-act-change="labStart"]'), "QR on the label printer: one label per page, no start position", doc.querySelectorAll(".lab-preview .slot svg.qr").length + " " + /First label/.test(page()) + " " + !!doc.querySelector('[data-act-change="labStart"]') + " " + E("S.lab.type"));
   // Employees
   await click('[data-act="labKind"][data-k="employees"]');
-  check(doc.querySelector(".snav a.on")?.textContent.includes("Employees") && /badges/.test(page()), "Employees tab: badge labels, under Employees");
+  check(doc.querySelector(".snav a.on")?.textContent.includes("People") && /badges/.test(page()), "Employees tab: badge labels, under Employees");
   const pat = E("DB.employees.find(e => e.active && !e.barcode && e.number)");
   check(E(`S.labPrint.codes.get('${pat.id}').code`) === pat.number.toUpperCase(), "an employee's number becomes their badge barcode when it's free");
   E("DB.me.role = 'viewer'"); await go("overview"); await go("labels");

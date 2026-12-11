@@ -16,7 +16,8 @@ const access = () => doc.querySelector('.drawer select[name=access]');
 // Vehicles (migration 46): inspections from the phone app, checklists, QR labels, phone PINs, flags.
 (async () => {
   await sleep(100);
-  check(!!doc.querySelector('.side a[href="#vehicles"]'), "the menu has Vehicles");
+  await go("activity");
+  check(!!doc.querySelector('.sectabs a[href="#vehicles"]'), "Reports has a Vehicle checks tab");
   await go("vehicles");
   const main = () => doc.querySelector(".main").textContent.replace(/\s+/g, " ");
   check(doc.querySelectorAll(".vcard").length === 3 && /Lav truck 1/.test(main()) && /Van/.test(main()), "one card per vehicle");

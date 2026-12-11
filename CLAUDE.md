@@ -219,6 +219,17 @@ See README.md for the full product description.
   (`ROLE_NAME` in the dashboard; the console's customer pages say "admin" for the customer's top role). Copy follows the shown names.
   Since migration 43 the station fob level (employee/manager/admin) is worked out from the person's role. The trial-reminder email says "admin or manager" since migration 27.
 
+## Dashboard redesign (2026-12, in stages; mockups in the Design canvas "Dashboard redesign")
+- Stage 1 (done): menu = Home, Equipment, People, Stations, Reports + Settings. Old pages are tabs inside a place: `SECTIONS` /
+  `SECTION_OF` / `sectionTabs()` (People: employees, shifts, team = "Dashboard access"; Reports: activity, alerts = "Alerts and
+  problems", vehicles = "Vehicle checks"); `navKey()` maps routes to their place. Routes unchanged. Top bar: one Add button
+  (`addMenu()`, `S.pop === "add"`, acts newEq/newEmp/addStationGo/shiftForm/import) replaces the bell. Home (`vOverview`):
+  "Needs attention" (`attentionItems()`, also the Home menu badge = not marked seen) with a label chip + Open, "Checked out" by
+  person, "Today" (checkouts/returns/vehicle checks + recent taps + last shift). Tests wait for `.wrap [data-act=…]` since the
+  Add menu has the same buttons.
+- Next: Equipment grouped by category + item side panel; People list + panel; search (`/`, scans); select several + undo;
+  shift handoff; empty states/hints; same four statuses everywhere; phone layout.
+
 ## Dashboard sidebar
 - Dark blue with the company's light logo (`organizations.logo_dark_url`, migration 22) when they have one; otherwise `.side.light`
   (white, their normal logo or name). Dark appearance keeps it dark either way. Sonoran Point's logo sits at the bottom (`.sp-foot`).
