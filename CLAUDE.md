@@ -26,7 +26,7 @@ See README.md for the full product description.
 - Push to `main` → GitHub Actions runs `tests/run.sh db`, `ui` and `live` (PostgREST downloaded in CI), then deploys app + console to Cloudflare Pages
   (projects `sonoranpoint-app`, `sonoranpoint-console`, `sonoranpoint-site`).
 - Database changes are NOT automatic. Add a new migration file (never edit one already run on the live
-  project), then tell Dez to run it in the Supabase SQL editor. Migrations 1–46 have been run (46 confirmed working 2026-12-09), 47 not yet (
+  project), then tell Dez to run it in the Supabase SQL editor. Migrations 1–46 have been run (46 confirmed working 2026-12-09), 47 and 48 not yet (
   ask if unsure). Alert emails are live (Resend key in Vault, first send
   confirmed 2026-10-20).
 - Station changes reach the Pis by themselves: every deploy publishes `app.sonoranpoint.com/station-release/latest.json` + a zip
@@ -139,6 +139,11 @@ See README.md for the full product description.
   (`S.form.step`, Looks good auto-advances, `stepProblem`, `vReview` at step = n with goStep).
   Migration 47: `mobile_home` also sends `asset` (asset_tag); phone shows it after the name (`unitOf`/`vName`/`vNameHtml`;
   barcode instead when names clash and there's no asset number).
+- Migration 48 (badges at the station): `private.emp_can_badge(actor, target)` = People box and (yourself, or `emp_can_manage`, or the
+  target's boxes are all yours and they're not an Admin, or you're an Admin). Used by `station_replace_uid`; staff login sends
+  per-employee `can_badge`. Station `personHtml` uses `p.can_badge ?? manage`; replacing your own badge updates `S.staff.emp.badge_uid`.
+  Demo mirrors it (`demo.canBadge`). Roles, PINs and deactivating still need `emp_can_manage`. Dashboard shifts page hides
+  not-in-use shifts behind "Show not in use" (`S.f.shiftsUnused`).
 - Migration 44: shift names are unique per contract (`shifts_name` index on org, coalesce(contract), name), not per company.
 - Dashboard: `PERMS`, `ROLE_PERMS`, `has(perm)`, `roleLabel`, `roleOptions` ("role:<id>" values), Team page "Your roles" (`vRoles`).
   Console team panel lists the customer's roles in its role picker (`roleName`, `splitRole`).

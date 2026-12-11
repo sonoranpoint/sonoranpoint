@@ -510,6 +510,29 @@ select pg_temp.ok(station_replace_uid(:'key', '04BA0000000A', '2468', 'employee'
        (select (x->>'id')::uuid from jsonb_array_elements(station_staff_login(:'key', '04BA0000000A', '2468')->'employees') x where x->>'name' = 'Morgan Reyes'),
        '04BA000000D1')->>'error' = 'admin_only', 'managers can''t re-badge an admin');
 
+-- Badges for yourself and for people at your level (migration 48)
+reset role;
+update employees set access_role = 'supervisor' where badge_uid in ('04BA0000000A', '04BA000000C9');   -- two Supervisors
+set role anon;
+select station_staff_login(:'key', '04BA0000000A', '2468') as sup48 \gset
+select (x->>'id') as chris48 from jsonb_array_elements(:'sup48'::jsonb->'employees') x where x->>'name' = 'Chris Diaz' \gset
+select (x->>'id') as me48 from jsonb_array_elements(:'sup48'::jsonb->'employees') x where (x->>'id')::uuid = (:'sup48'::jsonb->'staff'->>'id')::uuid \gset
+select (x->>'id') as morgan48 from jsonb_array_elements(:'sup48'::jsonb->'employees') x where x->>'name' = 'Morgan Reyes' \gset
+select pg_temp.ok((select (x->>'can_badge')::boolean and not (x->>'can_manage')::boolean from jsonb_array_elements(:'sup48'::jsonb->'employees') x where x->>'id' = :'chris48'),
+                  'the staff list says a Supervisor can badge another Supervisor (but not change their role)');
+select pg_temp.ok(station_replace_uid(:'key', '04BA0000000A', '2468', 'employee', :'chris48', '04BA000000C8')->>'ok' = 'true'
+                  and station_tap(:'key', gen_random_uuid(), '04BA000000C8', '04DE000101')->>'ok' = 'true',
+                  'a Supervisor gives another Supervisor a new badge');
+select pg_temp.ok(station_replace_uid(:'key', '04BA0000000A', '2468', 'employee', :'me48', '04BA000000A8')->>'ok' = 'true'
+                  and station_staff_login(:'key', '04BA000000A8', '2468')->>'ok' = 'true',
+                  'and gives themselves a new badge (it signs in with the same PIN)');
+select pg_temp.ok(station_replace_uid(:'key', '04BA000000A8', '2468', 'employee', :'morgan48', '04BA000000D2')->>'error' = 'admin_only',
+                  'but not someone above them');
+reset role;
+update employees set badge_uid = '04BA0000000A', access_role = 'admin' where badge_uid = '04BA000000A8';   -- back to the Manager fob
+update employees set access_role = null, badge_uid = '04BA000000C9' where badge_uid = '04BA000000C8';
+set role anon;
+
 select (x->>'id') as chris from jsonb_array_elements(station_staff_login(:'key', '04BA0000000B', '1357')->'employees') x where x->>'name' = 'Chris Diaz' \gset
 select pg_temp.ok(station_update_employee(:'key', '04BA0000000B', '1357', :'chris', 'manager')->>'error' = 'pin_needed',
                   'promoting to manager needs a PIN');

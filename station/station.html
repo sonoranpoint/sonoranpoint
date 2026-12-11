@@ -866,7 +866,7 @@ const demo = {
           names: demo.db.equipment.filter((q) => q.category_id === c.id).map((q) => q.name).sort() })),
         employees: [...demo.db.employees].sort((x, y) => (y.active - x.active) || x.name.localeCompare(y.name)).map((e) => ({
           id: e.id, name: e.name, employee_number: e.employee_number, role: e.role, access: e.access, role_label: demo.label(e.access),
-          can_manage: e.id !== ss.e.id && demo.canManage(ss.e, e), active: e.active, has_badge: !!e.badge_uid, has_pin: !!e.pin })),
+          can_manage: e.id !== ss.e.id && demo.canManage(ss.e, e), can_badge: demo.canBadge(ss.e, e), active: e.active, has_badge: !!e.badge_uid, has_pin: !!e.pin })),
         untagged: demo.db.equipment.filter((q) => !q.nfc_uid && q.status !== "retired").map((q) => ({ id: q.id, name: q.name, category: demo.cat(q.category_id)?.name })) };
     },
     station_add_employee(a) {
@@ -913,7 +913,7 @@ const demo = {
       const own = demo.uidOwner(uid, a.p_target); if (own) return { ok: false, error: own.kind === "badge" ? "badge_in_use" : "tag_in_use", used_by: own.name };
       if (a.p_kind === "employee") {
         const e = demo.emp(a.p_target); if (!e) return { ok: false, error: "unknown_employee" };
-        if (!demo.boxes(ss.e.access).includes("people") || !demo.canManage(ss.e, e)) return { ok: false, error: "admin_only" };
+        if (!demo.canBadge(ss.e, e)) return { ok: false, error: "admin_only" };
         e.badge_uid = uid; demo.log(ss.e, `gave ${e.name} a new badge`);
       } else {
         const q = demo.db.equipment.find((x) => x.id === a.p_target); if (!q) return { ok: false, error: "unknown_equipment" };
@@ -1060,6 +1060,10 @@ const demo = {
     return actor.access === "owner" || (mine.includes("team") && ["viewer", "supervisor"].includes(access) && want.every((b) => mine.includes(b)));
   },
   canManage(actor, t) { return !t.access || (t.id !== actor.id && this.canGive(actor, t.access)); },
+  // Mirrors private.emp_can_badge (migration 48): People box, and yourself, someone you manage, or someone not above you.
+  canBadge(actor, t) { const mine = this.boxes(actor.access);
+    return mine.includes("people") && (t.id === actor.id || this.canManage(actor, t) || actor.access === "owner"
+      || (t.access !== "owner" && this.boxes(t.access).every((b) => mine.includes(b)))); },
   setAccess(e, access) { e.access = access || ""; e.role = stFob(e.access, this.db.roles); if (e.role === "employee") e.pin = null; },
   staffSession(a, box) {
     const st = this.station(a.p_device_key); if (!st) return { ok: false, error: "station_not_authorized" };
@@ -2540,6 +2544,7 @@ async function handleCapture(uid) {
     if (!S.staff) return;
     if (r.ok) {
       if (!emp) T.itemUid = uid;
+      if (emp && T.person.id === T.emp.id) T.emp.badge_uid = uid;   // your own new badge: keep this session signed in with it
       return staffDone(emp ? `New badge for ${T.person.name}` : `New tag on ${T.item.equipment.name}`,
         `${emp ? "Badge" : "Tag"} ${fmtUid(uid)} is registered. The old one no longer works.`, null, null);
     }
@@ -2653,13 +2658,14 @@ function serverHtml() {
 function personHtml() {
   const T = S.staff, p = T.person, self = p.id === T.emp.id;
   const manage = p.can_manage ?? (sCan("stations") || p.role === "employee");   // older servers: admins, or anyone for a regular badge
-  const canBadge = sCan("people") && manage, roles = T.data.roles || [], here = p.access || "";
+  // Badges (migration 48): yourself, anyone you manage, or someone at your level. Older servers send no can_badge.
+  const canBadge = sCan("people") && (p.can_badge ?? manage), roles = T.data.roles || [], here = p.access || "";
   const choices = manage && !self && p.active && roles.length ? [roleInfo(""), ...roles] : [];
   return `<div class="detail"><div>
       <div class="lk-cat">${esc(roleText(p) || "Agent")}${p.employee_number ? " · " + esc(p.employee_number) : ""}</div><h3>${esc(p.name)}</h3>
       <span class="pill ${p.active ? "in" : "maint"}">${p.active ? "ACTIVE" : "INACTIVE"}</span>
       <p class="muted">${p.has_badge ? "Has a badge" : "No badge yet"}${p.role !== "employee" ? (p.has_pin ? " · PIN set" : " · No PIN") : ""}</p>
-      ${!manage && !self ? `<p class="muted">Only someone who could give their role can change their fob.</p>` : ""}</div>
+      ${!manage && !self ? `<p class="muted">${canBadge ? "You can give them a badge. Only someone who could give their role can change the rest." : "Only someone who could give their role can change their fob."}</p>` : ""}</div>
     <div class="btncol">
       <button class="sbtn" data-act="replaceBadge" ${canBadge && p.active ? "" : "disabled"}>${p.has_badge ? "Replace lost badge" : "Give them a badge"}</button>
       ${choices.length ? `<div class="seg3" style="grid-template-columns:repeat(${Math.min(choices.length + (choices.some((r) => r.value === here) ? 0 : 1), 4)},1fr)">${(choices.some((r) => r.value === here) ? [] : [{ value: here, label: roleText(p) }]).concat(choices).map((r) =>
