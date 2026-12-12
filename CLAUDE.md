@@ -250,7 +250,12 @@ See README.md for the full product description.
   not-back items once saved, open problems, vehicles today. Notes (`#handNote`, kept in `S.f.handNote` per report) go on the printout
   (`printHandoff` via #printRoot) and the email (`handoffText` in a mailto: link, the user's own mail app; no server send). "Sign off"
   saves them as the report's sign-off note (`api.ackReport`; saved reports only, Reports box). Report drawer links to it (`openHandoff`). Tests: `dashboard12.js`.
-- Next: empty states/hints; same four statuses everywhere; phone layout.
+- Stage 7 (done): `emptyBox(icon, title, text, actions)` on empty pages (Equipment, People, Stations, Shifts, Vehicles, Handoff, open
+  alerts = "All clear"); no-match searches offer Clear filters (`clearEqFilters`/`clearEmpFilters`). `tip(text)` = a "?" (`.tipw`/`.tipq`/`.tipt`,
+  hover/focus, tap toggles via act `tip`, a click elsewhere closes) on Show, Needs attention, Shifts Grace, Settings time limit/out-too-long.
+  Home `gettingStarted()` steps carry buttons (newEq/newEmp/addStationGo + "Use a spreadsheet"); logo step (whole-company only) is done
+  with a logo or a main color other than the default #0B2350. Tests: `dashboard13.js`.
+- Next: same four statuses everywhere; phone layout.
 
 ## Dashboard sidebar
 - Dark blue with the company's light logo (`organizations.logo_dark_url`, migration 22) when they have one; otherwise `.side.light`

@@ -265,13 +265,13 @@ details.past { margin-top: 10px; } details.past summary { cursor: pointer; color
 .setup .panel-h h2 small { display: block; font-family: var(--body); font-weight: 400; font-size: 13.5px; color: var(--muted); margin-top: 2px; }
 .link.quiet { color: var(--muted); text-decoration: none; font-size: 13.5px; }
 .setup-bar { height: 6px; margin: 0 20px 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; } .setup-bar i { display: block; height: 100%; background: var(--ok); border-radius: 99px; }
-.setup-steps { list-style: none; margin: 0; padding: 6px 0 8px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.setup-steps { list-style: none; margin: 0; padding: 6px 0 8px; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.setup-steps li .actions { grid-column: 2; gap: 6px; }
 .setup-steps li { display: grid; grid-template-columns: 32px minmax(0, 1fr); grid-template-rows: auto auto; gap: 6px 12px; padding: 12px 20px; align-content: start; }
 .setup-steps li .btn { grid-column: 2; justify-self: start; }
 .setup-steps .num { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-text); font-weight: 800; font-family: var(--head); }
 .setup-steps .num svg { width: 17px; height: 17px; } .setup-steps li.done .num { background: var(--ok-bg); color: var(--ok); }
 .setup-steps b { display: block; } .setup-steps .sub { display: block; color: var(--muted); font-size: 13.5px; }
-@media (max-width: 1180px) { .setup-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .setup-steps { grid-template-columns: minmax(0, 1fr); } }
 /* Activity by day */
 .dayrow td { background: var(--surface-2); font-family: var(--head); font-weight: 700; font-size: 14px; padding: 9px 14px; }
@@ -647,6 +647,16 @@ button.ev { width: 100%; background: none; border-left: 0; border-right: 0; bord
 .prow { grid-template-columns: 38px minmax(0, 1fr) minmax(0, 1fr); padding: 12px 20px; } .prow.off { opacity: .55; }
 .prow .has { font-size: 14.5px; } .prow .has.bad { color: var(--bad); font-weight: 700; } .prow .has .sub { margin-top: 1px; }
 @media (max-width: 720px) { .prow { grid-template-columns: 38px minmax(0, 1fr); } .prow .has { grid-column: 2; } }
+.emptybox { padding: 40px 24px 44px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.emptybox .eico { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); margin-bottom: 6px; }
+.emptybox .eico svg { width: 26px; height: 26px; } .emptybox h3 { margin: 0; font-size: 19px; } .emptybox p { margin: 0; max-width: 46ch; color: var(--muted); line-height: 1.5; }
+.emptybox .actions { margin-top: 12px; justify-content: center; }
+.tipw { position: relative; display: inline-flex; vertical-align: middle; }
+.tipq { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 11.5px; font-weight: 700; line-height: 1; padding: 0; display: grid; place-items: center; cursor: help; text-transform: none; }
+.tipq:hover, .tipq:focus-visible { color: var(--brand); border-color: var(--brand); }
+.tipt { display: none; position: absolute; z-index: 60; left: -10px; top: calc(100% + 8px); width: max-content; max-width: 260px; padding: 9px 12px; border-radius: 10px;
+  background: var(--ink); color: var(--surface); font-size: 13px; font-weight: 400; line-height: 1.45; text-align: left; white-space: normal; text-transform: none; letter-spacing: 0; box-shadow: 0 8px 24px rgba(16, 24, 40, .25); }
+.tipw:hover .tipt, .tipq:focus-visible + .tipt, .tipw.open .tipt { display: block; }
 .hpick { display: flex; align-items: center; gap: 10px; font-weight: 600; } .hpick select { min-width: 260px; }
 .hsheet { padding: 22px 24px 8px; } .hsheet header h1 { margin: 2px 0 4px; font-family: var(--display); font-size: 26px; } .hsheet header p { margin: 0; color: var(--muted); }
 .hco { color: var(--muted); font-size: 13.5px; font-weight: 600; }
@@ -1783,7 +1793,7 @@ function render() {
 }
 function viewSwitch() {
   const tree = contractTree(); if (tree.length < 2) return "";
-  return `<label class="viewsw"><span>Show</span><select id="viewSel" aria-label="Show ${esc(CTERM().one.toLowerCase())}">
+  return `<label class="viewsw"><span>Show ${tip("Only changes what you see on screen. Pick one to see just that part of the company.")}</span><select id="viewSel" aria-label="Show ${esc(CTERM().one.toLowerCase())}">
     <option value="">${esc(myScopeIds() ? `All my ${CTERM().many.toLowerCase()}` : `All ${CTERM().many.toLowerCase()}`)}</option>
     ${tree.map((c) => `<option value="${c.id}" ${S.view === c.id ? "selected" : ""}>${"\u2003".repeat(c.depth)}${esc(c.name)}</option>`).join("")}</select></label>`;
 }
@@ -1971,23 +1981,35 @@ function gettingStarted() {
   try { if (localStorage.getItem(key)) return ""; } catch {}
   const st = api.stations(), team = api.members();
   const steps = [
-    ["station", "Connect your station", "Type its activation code on the station's setup screen.", st.some((s) => !s.pending && !s.revoked), "#stations", "Stations"],
-    ["equipment", "Add your equipment", "Import your list from a spreadsheet, add items one by one, or add them at the station with a manager or admin fob.", DB.equipment.length > 0, "#equipment", "Equipment"],
-    ["people", "Add your employees", "Import your crew from a spreadsheet or add them one by one. Each person needs a badge so the station knows who's checking out.", DB.employees.some((e) => e.role === "employee"), "#employees", "Employees"],
-    ["team", "Invite your supervisors", "They get their own sign-in to this dashboard.", team.members.length + team.invites.length > 1, "#team", "Dashboard access"],
+    ...(canCompany() ? [["logo", "Add your logo and colors", "Your stations and this dashboard show them.", !!DB.org.logo_url || String(DB.org.primary || "#0B2350").toUpperCase() !== "#0B2350", "#settings", "Settings"]] : []),
+    ["equipment", "Add your equipment", "Add items one at a time or import the list you already keep. You can also add them at the station.", DB.equipment.length > 0, "act:newEq", "Add equipment", "#import-equipment"],
+    ["people", "Add your people", "Name and employee number. Badges can be handed out at the station.", DB.employees.some((e) => e.role === "employee"), "act:newEmp", "Add people", "#import-employees"],
+    ...(has("stations") ? [["station", "Connect your station", "Power it on and type its activation code on the setup screen.", st.some((s) => !s.pending && !s.revoked), "act:addStationGo", "Get a code"]] : []),
+    ...(has("team") ? [["team", "Invite your supervisors", "They get their own sign-in to this dashboard.", team.members.length + team.invites.length > 1, "#team", "Invite"]] : []),
   ];
   const done = steps.filter((x) => x[3]).length;
   if (done === steps.length) return "";
   return `<section class="panel setup"><div class="panel-h"><h2>Get set up<small>${done} of ${steps.length} done</small></h2><button class="link quiet" data-act="hideSetup">Hide</button></div>
     <div class="setup-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${done}"><i style="width:${(done / steps.length) * 100}%"></i></div>
-    <ol class="setup-steps">${steps.map(([k, t, d, ok, href, btn], i) => `<li class="${ok ? "done" : ""}"><span class="num" aria-hidden="true">${ok ? ic("check") : i + 1}</span>
-      <span><b>${t}</b><span class="sub">${ok ? "Done" : d}</span></span>${ok ? "" : `<a class="btn sm" href="${href}">${btn}</a>`}</li>`).join("")}</ol></section>`;
+    <ol class="setup-steps">${steps.map(([k, t, d, ok, go, btn, sheet], i) => `<li class="${ok ? "done" : ""}"><span class="num" aria-hidden="true">${ok ? ic("check") : i + 1}</span>
+      <span><b>${t}</b><span class="sub">${ok ? "Done" : d}</span></span>${ok ? "" : `<span class="actions">${go.startsWith("act:") ? `<button class="btn sm primary" data-act="${go.slice(4)}">${btn}</button>` : `<a class="btn sm" href="${go}">${btn}</a>`}${sheet ? `<a class="btn sm" href="${sheet}">Use a spreadsheet</a>` : ""}</span>`}</li>`).join("")}</ol>
+    <p class="muted" style="margin:0;padding:0 20px 16px;font-size:13.5px">Do them in any order. This list goes away once they're all done. Need help? Read the <a href="https://sonoranpoint.com/help/" target="_blank" rel="noopener">guide</a>.</p></section>`;
 }
 function agoShort(ms) { const m = (Date.now() - ms) / MIN; if (m < 1) return "now"; if (m < 60) return Math.round(m) + "m ago"; if (m < 48 * 60) return Math.round(m / 60) + "h ago"; return Math.round(m / 1440) + "d ago"; }
 function feedRow(a) {
   return `<div class="row"><time>${esc(fmtWhen(a.at).replace(/^Yesterday /, "Yest. "))}</time><span><b>${esc(a.by)}</b> ${esc(a.description.charAt(0).toLowerCase() + a.description.slice(1))} <b>${esc(a.equipment)}</b>
     ${a.flags.includes("returned_after_extended") ? `<span class="chip warn">late</span>` : ""}</span></div>`;
 }
+
+/* ---- Empty pages and "?" tips (redesign stage 7) ---- */
+// A page with nothing on it says what it's for and offers the first step.
+function emptyBox(icon, title, text, actions = "") {
+  return `<div class="emptybox"><span class="eico" aria-hidden="true">${ic(icon)}</span><h3>${title}</h3><p>${text}</p>${actions ? `<div class="actions">${actions}</div>` : ""}</div>`;
+}
+// A small "?" that explains a word on the screen. Hover, focus or tap shows it.
+let TIP_N = 0;
+function tip(text) { const id = "tip" + (++TIP_N);
+  return `<span class="tipw"><button type="button" class="tipq" aria-label="What's this?" aria-describedby="${id}" data-act="tip">?</button><span class="tipt" role="tooltip" id="${id}">${text}</span></span>`; }
 
 /* ---------------- Equipment ---------------- */
 // Equipment, grouped by category (redesign stage 2). Three filters; older links can still ask for one status (shown as a chip to clear).
@@ -2058,6 +2080,7 @@ function vEquipment() {
       <input class="field" id="eqSearch" type="search" aria-label="Search equipment" placeholder="Find by name, tag, barcode or person" value="${esc(f.eqSearch)}" data-f="eqSearch">
       ${DB.contracts?.length ? `<select class="field" id="eqContract" aria-label="${esc(CTERM().one)}" data-f="eqContract">${contractOptions(f.eqContract || "", `All ${CTERM().many.toLowerCase()}`, null, true)}</select>` : ""}
       <div class="pills" role="group" aria-label="Show">${chips.map(([k, l, n]) => `<button class="pill ${f.eqStatus === k ? "on" : ""}" aria-pressed="${f.eqStatus === k}" data-seg="eqStatus:${k}">${l} <span>${n}</span></button>`).join("")}
+        ${tip("Needs attention: overdue, out too long, lost, out of service, or has a problem reported.")}
         ${EQ_ONE[f.eqStatus] ? `<button class="pill on" data-seg="eqStatus:all" aria-label="Clear filter: ${EQ_ONE[f.eqStatus]}">${EQ_ONE[f.eqStatus]} ${ic("x")}</button>` : ""}</div>
     </div>
     ${groups.map((g) => { const its = g.items, key = g.id || "none", isOpen = filtering || open.has(key);
@@ -2075,7 +2098,9 @@ function vEquipment() {
           <span class="st">${eqChips(x)}</span></button></div>`).join("")}</div>` : ""}
       </section>`; }).join("")}
     ${bulkBar()}
-    ${rows.length ? "" : `<section class="panel"><div class="empty">${all.length ? "Nothing matches. Try another filter or search." : "No equipment yet. Use Add equipment, or import the list you already keep."}</div></section>`}`;
+    ${rows.length ? "" : `<section class="panel">${all.length ? emptyBox("search", "Nothing matches", "No equipment fits this search or filter.", `<button class="btn" data-act="clearEqFilters">Clear filters</button>`)
+      : emptyBox("box", "No equipment yet", "Add the radios, PDAs, keys and anything else crews check out. Once an item has a tag or barcode, the station can check it out and in.",
+        has("equipment") ? `<button class="btn primary" data-act="newEq">${ic("plus")}Add equipment</button><a class="btn" href="#import-equipment">${ic("upload")}Import a spreadsheet</a>` : "")}</section>`}`;
 }
 
 /* ---------------- Employees ---------------- */
@@ -2138,7 +2163,9 @@ function vEmployees() {
         <span class="av ${late ? "bad" : ""}" aria-hidden="true">${esc(initialsOf(e.name))}</span>
         <span><b>${esc(e.name)}</b><span class="sub">${esc([role, (e.positions || []).length ? posShort(e).join(", ") : "", e.shiftNames.length ? e.shiftNames.join(", ") + " shift" : "", contractName(e.contract), e.number ? "#" + e.number : ""].filter(Boolean).join(" · "))}${e.active ? "" : " · Inactive"}</span></span>
         <span class="has ${late ? "bad" : ""}">${late ? `${esc(its.find((x) => x.is_overdue).name)} is overdue` : its.length ? `Has <b>${its.length === 1 ? esc(its[0].name) : its.length + " items"}</b>${its.length > 1 ? `<span class="sub">${esc(its.map((x) => x.name).join(", "))}</span>` : ""}` : `<span class="muted">Nothing checked out</span>`}</span></button>`; }).join("")
-      || `<div class="empty">${all.length ? "Nobody matches. Try another filter or search." : "No people yet. Use Add a person, or import the list you already keep."}</div>`}</section>${vVisitors()}${vDepartments()}`;
+      || (all.length ? emptyBox("search", "Nobody matches", "No one fits this search or filter.", `<button class="btn" data-act="clearEmpFilters">Clear filters</button>`)
+        : emptyBox("users", "No people yet", "Add your crew with a name and employee number. Badges can be handed out at the station.",
+          has("people") ? `<button class="btn primary" data-act="newEmp">${ic("plus")}Add a person</button><a class="btn" href="#import-employees">${ic("upload")}Import a spreadsheet</a>` : ""))}</section>${vVisitors()}${vDepartments()}`;
 }
 // Departments (migration 43): each contract keeps its own list (Delta BW: Cabin, Janitorial, Lav, Sky Club). Positions use them.
 function vDepartments() {
@@ -2540,7 +2567,7 @@ function vAlerts() {
         ${a.ack_at ? `<span class="chip quiet">Seen</span>` : !has("alerts") ? `<span class="chip warn">Not seen</span>` : S.f.acking === a.id
           ? `<form class="inline-form" data-form="ack:${a.id}"><input class="field" name="note" aria-label="Note" placeholder="Note (optional)" maxlength="200"><button class="btn primary sm">Save</button></form>`
           : `<button class="btn sm" data-act="ackStart" data-id="${a.id}">Mark seen</button>`}
-      </div>`).join("") || `<div class="empty">${tab === "open" ? "No open alerts. Everything is back or within its time limit." : "No closed alerts yet."}</div>`}</div></section>`}`;
+      </div>`).join("") || (tab === "open" ? emptyBox("check", "All clear", "Nothing is overdue or out too long. Alerts show up here when an item passes its time limit.") : `<div class="empty">No closed alerts yet.</div>`)}</div></section>`}`;
 }
 
 /* ---------------- Shift reports ---------------- */
@@ -2557,7 +2584,8 @@ function vVehicles() {
         <span class="vtoday"><span><b>Pre-shift today</b>${v.state.pre_today ? line(v.state.pre) : `<span class="muted">Not yet</span>`}</span>
           <span><b>Post-shift today</b>${v.state.post_today ? line(v.state.post) : `<span class="muted">Not yet</span>`}</span></span>
         <span class="muted" style="font-size:12.5px">${esc(checklistOf(v.checklist)?.name || "")}</span></button>`).join("")}</div>`
-      : `<section class="panel"><div class="panel-b"><p style="margin:0">No vehicles yet. ${has("equipment") ? "Make a checklist and pick the vehicles that use it; anything you track as equipment can be a vehicle." : "A manager sets them up here."}</p></div></section>`) +
+      : `<section class="panel">${emptyBox("truck", "No vehicles yet", "Crews do pre-shift and post-shift checks on their phones. Make a checklist, then pick the vehicles that use it. Anything you track as equipment can be a vehicle.",
+        has("equipment") ? `<button class="btn primary" data-open="checklistForm:">${ic("plus")}Make a checklist</button>` : "A manager sets them up here.")}</section>`) +
     `<section class="panel"><div class="panel-h"><h2>Inspections${sel ? ` · ${esc(eqOf(sel)?.name || "")}` : ""}</h2>${sel ? `<button class="btn sm" data-act="vPick" data-id="">Show all vehicles</button>` : ""}</div>
       ${list.length ? `<div class="tablewrap"><table class="tbl cardify"><thead><tr><th>When</th><th>Vehicle</th><th>Type</th><th>By</th><th>Result</th></tr></thead><tbody>
         ${list.map((i) => `<tr class="clickable" data-open="inspection:${i.id}" tabindex="0"><td class="lead">${esc(fmtWhen(i.at))}</td><td data-label="Vehicle">${esc(i.equipment)}</td>
@@ -2658,7 +2686,8 @@ function handoffSheet(r, d, forPrint) {
 }
 function vHandoff() {
   const reps = handReports();
-  if (!reps.length) return head("Shift handoff", "") + `<section class="panel"><div class="empty">No shifts yet. ${has("shifts") ? `Add your shifts under People, Shifts, and a handoff page is made for each one.` : "A manager sets up shifts under People, Shifts."}</div></section>`;
+  if (!reps.length) return head("Shift handoff", "") + `<section class="panel">${emptyBox("clock", "No shifts yet", "Once your shifts are set up, each one gets a handoff page listing what's still out, open problems and notes for the next crew.",
+    has("shifts") ? `<button class="btn primary" data-open="shiftForm:">${ic("plus")}Add your first shift</button>` : "A manager sets up shifts under People, Shifts.")}</section>`;
   const r = reps.find((x) => x.key === S.f.handoff) || reps[0], d = handoffData(r);
   const canSign = !r.inProgress && !r.ack && has("reports");
   return head("Shift handoff", "What the next shift needs to know. Print it or email it at the end of your shift.",
@@ -2704,9 +2733,12 @@ function vShifts() {
   const crewN = (id) => DB.employees.filter((e) => e.active && e.shifts.includes(id)).length;
   const inScope = DB.shifts.filter((x) => inView(x.contract)), unused = inScope.filter((x) => !x.active).length;
   const shiftList = inScope.filter((x) => x.active || S.f.shiftsUnused);   // shifts not in use are hidden unless asked for
+  if (!inScope.length) return head("Shifts", "Who works when, and what each crew hadn't returned by the end of their shift.") + `<section class="panel">${emptyBox("clock", "No shifts yet",
+    "Add your shifts to see who is working, and get a report at the end of each one listing anything that wasn't returned.",
+    has("shifts") ? `<button class="btn primary" data-open="shiftForm:">${ic("plus")}Add your first shift</button>` : "A manager sets up shifts here.")}</section>`;
   return head("Shifts", "Who works when, and what each crew hadn't returned by the end of their shift.", `<span class="actions"><button class="btn" data-act="csvReports">${ic("download")}Download reports</button>${has("shifts") ? `<button class="btn primary" data-open="shiftForm:">Add a shift</button>` : ""}</span>`) +
     `<section class="panel"><div class="panel-h"><h2>Shifts</h2>${unused ? `<label class="checks" style="margin-left:auto;font-size:13.5px"><input type="checkbox" id="shiftsUnused" ${S.f.shiftsUnused ? "checked" : ""}> Show not in use (${unused})</label>` : ""}${(has("people") || has("shifts")) ? "" : `<span class="muted" style="font-size:13px">View Only</span>`}</div><div class="tablewrap"><table class="tbl">
-      <thead><tr><th>Shift</th><th>Time</th><th>Days</th><th>Grace</th><th>Crew</th><th></th></tr></thead><tbody>
+      <thead><tr><th>Shift</th><th>Time</th><th>Days</th><th>Grace ${tip("Extra time after the shift ends before items still out count as not returned.")}</th><th>Crew</th><th></th></tr></thead><tbody>
       ${shiftList.map((x) => `<tr ${x.active ? "" : 'style="opacity:.6"'}><td><b>${esc(x.name)}</b>${x.active ? "" : ` <span class="chip quiet">Not in use</span>`}${x.contract ? `<span class="sub">${esc(contractName(x.contract))}</span>` : ""}</td>
         <td>${fmtClock(x.start)} to ${fmtClock(x.end)}${x.end < x.start ? ` <span class="muted">(next day)</span>` : ""}</td><td>${esc(daysText(x.days))}</td>
         <td>${x.grace} min</td><td>${crewN(x.id)}</td>
@@ -2756,7 +2788,8 @@ function vStations() {
       <p class="muted" style="margin:6px 0 12px;font-size:13.5px">These no longer work. To use one again, open it and make a new activation code. Won't need it again? Open it and remove it for good.</p>${stationCards(api.stations().filter((s) => s.revoked), stat)}</details>` : "");
 }
 function stationCards(list, stat) {
-  if (!list.length) return `<div class="empty">No stations yet.${has("stations") ? " Add one to get an activation code." : ""}</div>`;
+  if (!list.length) return `<section class="panel">${emptyBox("station", "No stations yet", "A station is the screen and reader where crews badge in and tap equipment. Add one to get its activation code, then type the code on the station.",
+    has("stations") ? `<button class="btn primary" data-act="addStation">${ic("plus")}Add a station</button>` : "A manager with station access adds them here.")}</section>`;
   return `<div class="cards">${list.map((s) => `<div class="card ${s.revoked ? "gone" : ""}">
       <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><h3>${esc(s.name)}</h3>
         ${s.revoked ? `<span class="chip quiet">Disconnected</span>` : s.pending ? `<span class="chip info">Waiting for setup</span>` : s.online ? `<span class="chip ok">Online</span>` : `<span class="chip warn">Offline</span>`}</div>
@@ -2796,7 +2829,7 @@ function vSettings() {
       <span class="switch"><input type="checkbox" id="rTake" data-rule="allow_checkout_while_held" ${o.settings.allow_checkout_while_held ? "checked" : ""}><span></span></span>
     </div></section>
     <section class="panel"><div class="panel-h"><h2>Categories and time limits</h2></div><div class="tablewrap"><table>
-      <thead><tr><th>Category</th><th>Time limit</th><th>Hours</th><th>Out-too-long alert</th><th></th></tr></thead>
+      <thead><tr><th>Category</th><th>Time limit ${tip("When an item is due back. Hours after checkout, the end of the person's shift, or no limit. Past it, the item shows as overdue.")}</th><th>Hours</th><th>Out-too-long alert ${tip("For items with no due time: an alert when one has been out this many hours.")}</th><th></th></tr></thead>
       <tbody>${DB.categories.map((c) => { const n = DB.equipment.filter((q) => q.cat === c.id).length; return `<tr>
         <td><input class="field" style="width:150px;font-weight:700" aria-label="Category name" data-cat="${c.id}" data-k="name" value="${esc(c.name)}" maxlength="40"><span class="sub">${n} item${n === 1 ? "" : "s"}</span></td>
         <td><select class="field" aria-label="${esc(c.name)} time limit" data-cat="${c.id}" data-k="rule">
@@ -3228,6 +3261,7 @@ document.addEventListener("click", async (e) => {
   if (op) { const [kind, ...rest] = op.dataset.open.split(":"); S.ckRows = null; return openDrawer(kind, rest.join(":")); }
   const seg = e.target.closest("[data-seg]");
   if (seg) { const [k, v] = seg.dataset.seg.split(":"); S.f[k] = v; if (k === "actRange") S.f.actDay = ""; if (k === "repShift") S.f.repDays = 7; if (k.startsWith("act")) S.f.actShow = 150; return render(); }
+  if (!e.target.closest(".tipw")) document.querySelectorAll(".tipw.open").forEach((x) => x.classList.remove("open"));
   const t = e.target.closest("[data-act]"); if (!t) return;
   const a = t.dataset.act, D = S.drawer;
   if (a === "acctMenu" || a === "orgMenu") { const k = a === "acctMenu" ? "acct" : "org"; S.pop = S.pop === k ? null : k; const pop = t.nextElementSibling; pop.hidden = S.pop !== k;
@@ -3274,6 +3308,9 @@ document.addEventListener("click", async (e) => {
   if (a === "editName") { S.ready = false; S.drawer = null; AUTH.err = ""; AUTH.view = "name"; return renderAuth(); }
   if (a === "close") { S.drawer = null; S.confirm = null; S.formErr = null; S.formRole = null; S.formAccess = null; S.formPos = null; return renderLayer(); }
   if (a === "empMoreActs") { S.empMoreActs = S.empMoreActs === D?.id ? null : D?.id; return renderLayer(); }
+  if (a === "tip") { const w = t.closest(".tipw"), was = w.classList.contains("open"); document.querySelectorAll(".tipw.open").forEach((x) => x.classList.remove("open")); if (!was) w.classList.add("open"); e.preventDefault(); return; }
+  if (a === "clearEqFilters") { Object.assign(S.f, { eqSearch: "", eqStatus: "all", eqContract: "" }); return render(); }
+  if (a === "clearEmpFilters") { Object.assign(S.f, { empSearch: "", empShow: "all", empContract: "" }); return render(); }
   if (a === "openHandoff") { e.preventDefault?.(); S.f.handoff = t.dataset.key; S.drawer = null; location.hash = "#handoff"; if (S.route === "handoff") render(); return; }
   if (a === "handPrint") return printHandoff();
   if (a === "handEmail") { const c = handCurrent(); if (!c) return;

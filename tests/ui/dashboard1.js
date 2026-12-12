@@ -130,7 +130,7 @@ const go = async (r) => { dom.window.location.hash = r; await sleep(30); };
   E("S.drawer = null; render()");
   await go("overview"); check(!doc.querySelector(".setup"), "the set-up checklist is hidden once the demo company is set up");
   E("window._st = api.stations; api.stations = () => []; render()"); await sleep(10);
-  check(/1 of 4|2 of 4|3 of 4/.test(doc.querySelector(".setup")?.textContent || "") && doc.querySelector('.setup a[href="#stations"]'), "a company still setting up sees the checklist with a link to each step");
+  check(/[1-4] of [45]/.test(doc.querySelector(".setup")?.textContent || "") && doc.querySelector('.setup [data-act="addStationGo"]'), "a company still setting up sees the checklist with a button for each step");
   doc.querySelector("[data-act=hideSetup]").click(); await sleep(10);
   check(!doc.querySelector(".setup"), "the checklist can be hidden");
   E("api.stations = window._st; localStorage.clear(); render()");
