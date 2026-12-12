@@ -639,6 +639,10 @@ button.ev { width: 100%; background: none; border-left: 0; border-right: 0; bord
 }
 @media (prefers-reduced-motion: reduce) { .side { transition: none; } }
 /* Redesign 2026-12: section tabs, Add menu, Home */
+.people { padding: 0; overflow: hidden; } .people .prow:first-child { border-top: 0; }
+.prow { grid-template-columns: 38px minmax(0, 1fr) minmax(0, 1fr); padding: 12px 20px; } .prow.off { opacity: .55; }
+.prow .has { font-size: 14.5px; } .prow .has.bad { color: var(--bad); font-weight: 700; } .prow .has .sub { margin-top: 1px; }
+@media (max-width: 720px) { .prow { grid-template-columns: 38px minmax(0, 1fr); } .prow .has { grid-column: 2; } }
 .statcard { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; border-radius: 14px; background: var(--surface-2); margin-bottom: 18px; }
 .statcard .lbl { font-size: 13px; font-weight: 700; } .statcard b { font-size: 19px; } .statcard > span:not(.lbl) { font-size: 14.5px; color: var(--ink-2, var(--ink)); }
 .statcard.ok { background: var(--ok-bg); } .statcard.ok .lbl { color: var(--ok); } .statcard.info { background: var(--brand-soft); } .statcard.info .lbl { color: var(--brand-text); }
@@ -2009,21 +2013,40 @@ function vVisitors() {
       ${(V.results || []).length ? `<div class="list">${V.results.map((r, i) => `<button class="row linkrow" type="button" data-act="visitorPick" data-i="${i}" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(r.name)}</b><span class="sub">${esc([r.number, r.contract || "Whole company"].filter(Boolean).join(" · "))}</span></span><span class="muted">Pick</span></button>`).join("")}</div>` : ""}`}
   </section>`;
 }
+// Is this person's shift going on right now? (Overnight shifts count from the day they start.)
+function onShiftNow(e) {
+  const now = Date.now(), t = tz(), today = localDay(now, t);
+  return (e.shifts || []).some((id) => { const s = DB.shifts.find((x) => x.id === id); if (!s || s.active === false) return false;
+    return [addDays(today, -1), today].some((day) => { if (s.days && !s.days.includes(isoDow(day))) return false;
+      const st = zoned(day, s.start, t), en = zoned(s.end < s.start ? addDays(day, 1) : day, s.end, t); return st <= now && now < en; }); });
+}
+// People (redesign stage 3): one line per person saying who they are and what they have out.
 function vEmployees() {
-  const q = S.f.empSearch.trim().toLowerCase();
-  const all = api.employees(), inactive = all.filter((e) => !e.active).length;
-  const rows = all.filter((e) => (S.f.empInactive || e.active) && (!q || `${e.name} ${e.number} ${e.barcode || ""}`.toLowerCase().includes(q)) && (!S.f.empContract || inBranch(e.contract, S.f.empContract)))
-    .sort((a, b) => (b.active - a.active) || (b.out - a.out) || a.name.localeCompare(b.name));
-  return head("Employees", `${rows.filter((e) => e.active).length} active · also addable at a station with a supervisor's or manager's fob`, (has("people") || has("equipment")) ? `<span class="actions"><button class="btn" data-act="labOpen" data-k="employees">${ic("tag")}Print labels</button><a class="btn" href="#import-employees">${ic("upload")}Import</a><button class="btn primary" data-act="newEmp">Add employee</button></span>` : "") + `
-    <div class="filters"><input class="field" type="search" id="empSearch" aria-label="Search employees" placeholder="Search name or employee #" value="${esc(S.f.empSearch)}" data-f="empSearch">${DB.contracts?.length ? `<select class="field" id="empContract" aria-label="${esc(CTERM().one)}" data-f="empContract">${contractOptions(S.f.empContract || "", `All ${CTERM().many.toLowerCase()}`, null, true)}</select>` : ""}
-      ${inactive ? `<label class="checks" style="align-self:center"><input type="checkbox" id="empInactive" ${S.f.empInactive ? "checked" : ""}> Show inactive (${inactive})</label>` : ""}</div>
-    <section class="panel"><div class="tablewrap"><table class="cardify">
-      <thead><tr><th>Name</th><th>Role</th><th>Shift</th><th>Badge</th><th>Has out</th><th>Last tap</th></tr></thead>
-      <tbody>${rows.map((e) => `<tr class="click" data-open="employee:${e.id}" tabindex="0" ${e.active ? "" : 'style="opacity:.55"'}>
-        <td class="lead"><b>${esc(e.name)}</b><span class="sub">${esc([e.number, contractName(e.contract)].filter(Boolean).join(" · "))}${e.active ? "" : " · Inactive"}</span></td>
-        <td class="pin">${accessOf(e) ? `<span class="chip brand">${esc(accessLabel(accessOf(e)))}</span>` : `<span class="muted">Agent</span>`}${(e.positions || []).length ? `<span class="sub">${esc(posShort(e).join(", "))}</span>` : ""}</td>
-        <td data-label="Shift">${esc(e.shiftNames.join(", ") || "—")}</td><td data-label="Badge">${realTag(e.badge) ? `On file <span class="muted mono" title="${esc(fmtUid(e.badge))}">${esc(shortUid(e.badge))}</span>` : e.barcode ? `Barcode <span class="muted mono">${esc(e.barcode)}</span>` : `<span class="muted">No badge</span>`}</td>
-        <td class="num" data-label="Has out">${e.out ? `<b>${e.out}</b>` : `<span class="muted">0</span>`}</td><td class="num ${e.last ? "" : "empty-sm"}" data-label="Last tap">${e.last ? esc(fmtWhen(e.last)) : ""}</td></tr>`).join("")}</tbody></table></div></section>${vVisitors()}${vDepartments()}`;
+  const f = S.f, q = f.empSearch.trim().toLowerCase();
+  const all = api.employees(), eq = api.equipment(), inactive = all.filter((e) => !e.active).length;
+  const outOf = (e) => eq.filter((x) => x.holder === e.id && x.status !== "lost");
+  const scope = all.filter((e) => !f.empContract || inBranch(e.contract, f.empContract));
+  const active = scope.filter((e) => e.active), show = f.empShow || "all";
+  const rows = scope.filter((e) => (show === "inactive" ? !e.active : e.active) && (show !== "shift" || onShiftNow(e)) && (show !== "out" || e.out)
+      && (!q || `${e.name} ${e.number} ${e.barcode || ""}`.toLowerCase().includes(q)))
+    .sort((a, b) => (b.out - a.out) || a.name.localeCompare(b.name));
+  const pills = [["all", "Everyone", active.length], ["shift", "On shift now", active.filter(onShiftNow).length], ["out", "Has items out", active.filter((e) => e.out).length], ...(inactive ? [["inactive", "Inactive", scope.filter((e) => !e.active).length]] : [])];
+  const can = has("people") || has("equipment");
+  const more = can ? [`<button role="menuitem" data-act="labOpen" data-k="employees">${ic("tag")}<span><b>Print badge labels</b><small>Barcodes or QR codes</small></span></button>`,
+    `<a role="menuitem" href="#import-employees">${ic("upload")}<span><b>Import from a spreadsheet</b><small>Add many people at once</small></span></a>`] : [];
+  return head("People", `${active.length} ${active.length === 1 ? "person" : "people"}.${active.filter(onShiftNow).length ? ` ${active.filter(onShiftNow).length} on shift now.` : ""}`, can ? `<span class="actions">
+      <span class="addwrap"><button class="btn" data-act="empMore" aria-haspopup="true" aria-expanded="${S.pop === "empMore"}">More ${ic("chevDown")}</button>
+        <div class="pop addpop" role="menu" ${S.pop === "empMore" ? "" : "hidden"}>${more.join("")}</div></span>
+      ${has("people") ? `<button class="btn primary" data-act="newEmp">${ic("plus")}Add a person</button>` : ""}</span>` : "") + `
+    <div class="filters"><input class="field" type="search" id="empSearch" aria-label="Find a person" placeholder="Find by name or employee #" value="${esc(f.empSearch)}" data-f="empSearch">
+      ${DB.contracts?.length ? `<select class="field" id="empContract" aria-label="${esc(CTERM().one)}" data-f="empContract">${contractOptions(f.empContract || "", `All ${CTERM().many.toLowerCase()}`, null, true)}</select>` : ""}
+      <div class="pills" role="group" aria-label="Show">${pills.map(([k, l, n]) => `<button class="pill ${show === k ? "on" : ""}" aria-pressed="${show === k}" data-seg="empShow:${k}">${l} <span>${n}</span></button>`).join("")}</div></div>
+    <section class="panel people">${rows.map((e) => { const its = outOf(e), late = its.some((x) => x.is_overdue), role = accessOf(e) ? accessLabel(accessOf(e)) : "Agent";
+      return `<button class="who prow ${e.active ? "" : "off"}" data-open="employee:${e.id}">
+        <span class="av ${late ? "bad" : ""}" aria-hidden="true">${esc(initialsOf(e.name))}</span>
+        <span><b>${esc(e.name)}</b><span class="sub">${esc([role, (e.positions || []).length ? posShort(e).join(", ") : "", e.shiftNames.length ? e.shiftNames.join(", ") + " shift" : "", contractName(e.contract), e.number ? "#" + e.number : ""].filter(Boolean).join(" · "))}${e.active ? "" : " · Inactive"}</span></span>
+        <span class="has ${late ? "bad" : ""}">${late ? `${esc(its.find((x) => x.is_overdue).name)} is overdue` : its.length ? `Has <b>${its.length === 1 ? esc(its[0].name) : its.length + " items"}</b>${its.length > 1 ? `<span class="sub">${esc(its.map((x) => x.name).join(", "))}</span>` : ""}` : `<span class="muted">Nothing checked out</span>`}</span></button>`; }).join("")
+      || `<div class="empty">${all.length ? "Nobody matches. Try another filter or search." : "No people yet. Use Add a person, or import the list you already keep."}</div>`}</section>${vVisitors()}${vDepartments()}`;
 }
 // Departments (migration 43): each contract keeps its own list (Delta BW: Cabin, Janitorial, Lav, Sky Club). Positions use them.
 function vDepartments() {
@@ -2850,24 +2873,33 @@ function dEmployee(id) {
   const items = api.equipment().filter((q) => q.holder === id && q.status !== "lost");
   const hist = api.activity().filter((a) => a.byId === id || a.prev === id).slice(0, 30);
   const lateCount = api.activity().filter((a) => a.action === "checkin" && a.prev === id && a.flags.includes("returned_after_extended")).length;
-  const c = S.confirm;
-  return drawerHead(esc(e.name), `${esc(e.number || "")}${e.shiftNames.length ? " · " + esc(e.shiftNames.join(", ")) + " shift" : ""}`,
-      `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${e.active ? `<span class="chip ok">Active</span>` : `<span class="chip quiet">Inactive</span>`}${accessOf(e) ? `<span class="chip brand">${esc(accessLabel(accessOf(e)))}</span>` : ""}</div>`) + `<div class="drawer-b">
-    <div class="sect"><h3>Has out now (${items.length})</h3>${items.length ? `<div class="list" style="border:1px solid var(--line);border-radius:10px">${items.map((q) => `<button class="row" data-open="equipment:${q.id}" style="grid-template-columns:minmax(0,1fr) auto">
-        <span><b>${esc(q.name)}</b><span class="sub">Since ${esc(fmtWhen(q.out_at))}${q.due_at ? " · due " + esc(fmtWhen(q.due_at)) : ""}</span></span>${statusChip(q)}</button>`).join("")}</div>` : `<p class="muted" style="margin:0">Nothing checked out.</p>`}</div>
-    <div class="sect"><dl class="kv"><dt>Badge</dt><dd class="mono">${realTag(e.badge) ? esc(fmtUid(e.badge)) : `<span class="muted" style="font-family:var(--body)">${e.barcode ? "No NFC badge (uses its barcode)" : "No badge yet"}</span>`}</dd>${e.barcode ? `<dt>Badge barcode</dt><dd class="mono">${esc(e.barcode)}</dd>` : ""}<dt>Late returns (7 days)</dt><dd>${lateCount}</dd>
-      <dt>Last tap</dt><dd>${e.last ? esc(fmtWhen(e.last)) : "Never"}</dd>
-      ${(() => { const a = empAccess(e), sub = (t) => `<span class="muted" style="display:block;font-weight:400;font-size:13px">${t}</span>`;
-        return `<dt>Role</dt><dd>${esc(a.label)}${sub(!a.value ? "Badge only" : stationPowers(a.value) ? `Opens the station's Admin menu${e.pin ? "" : " (no PIN yet)"}` : "Badge only at the station")}</dd>
-          ${has("team") && a.value ? `<dt>Dashboard</dt><dd>${a.member ? `Signs in${sub(esc(a.member.email))}` : a.invite ? `Invited${sub(`${esc(a.invite.email)}, not accepted yet`)}` : `No${sub("Station only. Add their email to give them the dashboard too.")}`}</dd>` : ""}
-          ${(e.positions || []).length ? `<dt>Positions</dt><dd>${posShort(e).map(esc).join("<br>")}</dd>` : ""}
-          ${has("people") && DB.mobilePins ? `<dt>Phone app</dt><dd>${DB.mobilePins.includes(e.id) ? "Phone PIN set" : `<span class="muted">No phone PIN</span>`}</dd>` : ""}`; })()}</dl></div>
-    ${has("people") ? `<div class="actions"><button class="btn" data-act="editEmp">Edit details</button></div>
-    ${has("remove_people") ? `<div class="sect"><h3>Access</h3>${c === "deactivate" ? `<div class="confirm">Deactivate ${esc(e.name)}? Their badge stops working right away. Their history stays.
+  const c = S.confirm, late = items.filter((q) => q.is_overdue), a = empAccess(e);
+  const sub = (t) => `<span class="muted" style="display:block;font-weight:400;font-size:13px">${t}</span>`;
+  const card = !e.active ? `<div class="statcard quiet"><b>Inactive</b><span>Their badge doesn't work at stations. Their history is kept.</span></div>`
+    : `<div class="statcard ${late.length ? "bad" : items.length ? "info" : "ok"}">${items.length ? `<span class="lbl">${late.length ? `${late.length} overdue` : "Checked out"}</span><b>Has ${items.length === 1 ? esc(items[0].name) : items.length + " items"}</b>`
+      : `<b>Nothing checked out</b>`}${e.last ? `<span>Last tap ${esc(fmtWhen(e.last))}${onShiftNow(e) ? " · on shift now" : ""}</span>` : onShiftNow(e) ? `<span>On shift now</span>` : ""}</div>`;
+  const moreOpen = S.empMoreActs === id || !!c;
+  const more = has("people") && has("remove_people") ? `<div class="sect"><h3>Access</h3>${c === "deactivate" ? `<div class="confirm">Deactivate ${esc(e.name)}? Their badge stops working right away. Their history stays.
         <button class="btn sm danger" data-act="doActive" data-v="0">Deactivate</button><button class="btn sm" data-act="noConfirm">Cancel</button></div>`
-      : e.active ? `<button class="btn danger" data-act="askDeactivate">Deactivate</button>` : `<button class="btn primary" data-act="doActive" data-v="1">Reactivate</button>`}</div>` : ""}` : ""}
-    <div class="sect"><h3>History</h3>${hist.length ? `<div class="hist">${hist.map((a) => `<div class="${a.action === "checkin" ? "in" : ""} ${a.forOther ? "flag" : ""}">
-      <time>${esc(fmtWhen(a.at))}</time>${a.byId === id ? `${esc(a.description)} <b>${esc(a.equipment)}</b>` : `<b>${esc(a.by)}</b> returned <b>${esc(a.equipment)}</b> for them`}</div>`).join("")}</div>` : `<p class="muted">No activity yet.</p>`}</div>
+      : e.active ? `<button class="btn danger" data-act="askDeactivate">Deactivate</button><p class="muted" style="margin:8px 0 0;font-size:13px">For someone who has left. Their badge stops working, and their history is kept.</p>`
+      : `<button class="btn primary" data-act="doActive" data-v="1">Reactivate</button>`}</div>` : "";
+  return drawerHead(esc(e.name), esc([accessOf(e) ? accessLabel(accessOf(e)) : "Agent", e.number ? "#" + e.number : "", e.shiftNames.length ? e.shiftNames.join(", ") + " shift" : ""].filter(Boolean).join(" · "))) + `<div class="drawer-b">
+    ${card}
+    ${items.length ? `<div class="list" style="border:1px solid var(--line);border-radius:10px;margin-bottom:18px">${items.map((q) => `<button class="row" data-open="equipment:${q.id}" style="grid-template-columns:minmax(0,1fr) auto">
+        <span><b>${esc(q.name)}</b><span class="sub">Since ${esc(fmtWhen(q.out_at))}${q.due_at ? ` · ${q.is_overdue ? "was due" : "due"} ` + esc(fmtWhen(q.due_at)) : ""}</span></span>${eqChips(q)}</button>`).join("")}</div>` : ""}
+    ${has("people") ? `<div class="actions"><button class="btn" data-act="editEmp">Edit details</button></div>` : ""}
+    <div class="sect"><h3>Details</h3><dl class="kv">
+      <dt>Role</dt><dd>${esc(a.label)}${sub(!a.value ? "Badge only" : stationPowers(a.value) ? `Opens the station's Admin menu${e.pin ? "" : " (no PIN yet)"}` : "Badge only at the station")}</dd>
+      ${has("team") && a.value ? `<dt>Dashboard</dt><dd>${a.member ? `Signs in${sub(esc(a.member.email))}` : a.invite ? `Invited${sub(`${esc(a.invite.email)}, not accepted yet`)}` : `No${sub("Station only. Add their email to give them the dashboard too.")}`}</dd>` : ""}
+      <dt>Badge</dt><dd class="mono">${realTag(e.badge) ? esc(fmtUid(e.badge)) : `<span class="muted" style="font-family:var(--body)">${e.barcode ? "No NFC badge (uses its barcode)" : "No badge yet"}</span>`}</dd>${e.barcode ? `<dt>Badge barcode</dt><dd class="mono">${esc(e.barcode)}</dd>` : ""}
+      ${(e.positions || []).length ? `<dt>Positions</dt><dd>${posShort(e).map(esc).join("<br>")}</dd>` : ""}
+      ${DB.contracts?.length ? `<dt>Works for</dt><dd>${esc(contractName(e.contract) || "Whole company")}</dd>` : ""}
+      ${has("people") && DB.mobilePins ? `<dt>Phone app</dt><dd>${DB.mobilePins.includes(e.id) ? "Phone PIN set" : `<span class="muted">No phone PIN</span>`}</dd>` : ""}
+      <dt>Late returns (7 days)</dt><dd>${lateCount}</dd></dl></div>
+    ${more ? `<div class="sect moresect"><button class="morebtn" data-act="empMoreActs" aria-expanded="${moreOpen}">${ic("chevDown")}More actions<span>${e.active ? "deactivate" : "reactivate"}</span></button>
+      <div class="moreacts" ${moreOpen ? "" : "hidden"}>${more}</div></div>` : ""}
+    <div class="sect"><h3>History</h3>${hist.length ? `<div class="hist">${hist.map((x) => `<div class="${x.action === "checkin" ? "in" : ""} ${x.forOther ? "flag" : ""}">
+      <time>${esc(fmtWhen(x.at))}</time>${x.byId === id ? `${esc(x.description)} <b>${esc(x.equipment)}</b>` : `<b>${esc(x.by)}</b> returned <b>${esc(x.equipment)}</b> for them`}</div>`).join("")}</div>` : `<p class="muted">No activity yet.</p>`}</div>
   </div>`;
 }
 function dReport(key) {
@@ -3079,7 +3111,9 @@ document.addEventListener("click", async (e) => {
   if (a === "skipPass") return openCompany(L.org);
   if (a === "editName") { S.ready = false; S.drawer = null; AUTH.err = ""; AUTH.view = "name"; return renderAuth(); }
   if (a === "close") { S.drawer = null; S.confirm = null; S.formErr = null; S.formRole = null; S.formAccess = null; S.formPos = null; return renderLayer(); }
+  if (a === "empMoreActs") { S.empMoreActs = S.empMoreActs === D?.id ? null : D?.id; return renderLayer(); }
   if (a === "eqMoreActs") { S.eqMoreActs = S.eqMoreActs === D?.id ? null : D?.id; return renderLayer(); }
+  if (a === "empMore") { S.pop = S.pop === "empMore" ? null : "empMore"; render(); if (S.pop) $(".head .addpop [role=menuitem]")?.focus(); return; }
   if (a === "eqMore") { S.pop = S.pop === "eqMore" ? null : "eqMore"; render(); if (S.pop) $(".head .addpop [role=menuitem]")?.focus(); return; }
   if (a === "eqGroup") { const set = eqOpenSet(), k = t.dataset.k; if (set.has(k)) set.delete(k); else set.add(k); eqKeepOpen(set); return render(); }
   if (a === "addMenu") { S.pop = S.pop === "add" ? null : "add"; render(); if (S.pop) $(".addpop [role=menuitem]")?.focus(); return; }

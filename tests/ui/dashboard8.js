@@ -66,7 +66,7 @@ const access = () => doc.querySelector('.drawer select[name=access]');
   const pri = E("DB.employees.find(e => e.name === 'Priya Shah').id");
   E(`openDrawer('employee', '${pri}')`); await sleep(20);
   check(/Positions ?Cabin ?Janitorial/.test(drawer()), "a person can have several positions (same title as their role: just the department)", drawer().slice(0, 600));
-  check(/Supervisor ?Cabin, Janitorial/.test(doc.querySelector(".main").textContent), "the Employees list shows Supervisor · Cabin, Janitorial");
+  check(/Supervisor · Cabin, Janitorial/.test(doc.querySelector(".main").textContent), "the Employees list shows Supervisor · Cabin, Janitorial");
   E(`openDrawer('empForm', '${pri}')`); await sleep(20);
   check(doc.querySelectorAll('.drawer [name=pos_title]').length === 2 && [...doc.querySelectorAll('.drawer [name=pos_dept]')[0].options].map((o) => o.textContent).join() === "No department,Cabin,Janitorial,Lav,Sky Club",
         "the form lists them, with Delta BW's departments to pick from");
@@ -89,11 +89,11 @@ const access = () => doc.querySelector('.drawer select[name=access]');
   check(E("DB.employees.find(e => e.first === 'Shifty').shifts.join()") === "s2", "and they save");
   await go("employees");
   // Inactive people are hidden unless you ask for them
-  { const chris = E("DB.employees.find(e => e.name === 'Chris Diaz').id"), rowsOf = () => [...doc.querySelectorAll('.main tbody tr')].map((r) => r.dataset.open);
-    check(!rowsOf().includes("employee:" + chris) && /Show inactive \(1\)/.test(doc.querySelector(".main").textContent), "inactive people are hidden; the switch says how many");
-    const box = doc.querySelector("#empInactive"); box.checked = true; box.dispatchEvent(new dom.window.Event("change", { bubbles: true })); await sleep(15);
-    check(rowsOf().includes("employee:" + chris), "Show inactive brings them back");
-    const b2 = doc.querySelector("#empInactive"); b2.checked = false; b2.dispatchEvent(new dom.window.Event("change", { bubbles: true })); await sleep(15); }
+  { const chris = E("DB.employees.find(e => e.name === 'Chris Diaz').id"), rowsOf = () => [...doc.querySelectorAll('.main .prow')].map((r) => r.dataset.open);
+    check(!rowsOf().includes("employee:" + chris) && /Inactive ?1/.test(doc.querySelector(".pills").textContent), "inactive people are hidden; the Inactive filter says how many");
+    doc.querySelector('[data-seg="empShow:inactive"]').click(); await sleep(15);
+    check(rowsOf().includes("employee:" + chris), "the Inactive filter shows them");
+    doc.querySelector('[data-seg="empShow:all"]').click(); await sleep(15); }
   // Departments
   check(/Departments/.test(doc.querySelector(".main").textContent), "Employees has the department list");
   await submit('[data-form="dept"]', { name: "Ramp", contract: "dbw" });

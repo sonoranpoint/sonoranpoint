@@ -233,7 +233,11 @@ See README.md for the full product description.
   (`eqWhere`) + only extra chips (`eqChips`). CSV/labels/import under "More" (`eqMore`). Item panel (`dEquipment`): `eqStateCard`, problems,
   Edit details, Details, then "More actions" (`eqMoreActs`, `S.eqMoreActs`: loan, status, limits; kept in the DOM, hidden) above History.
   Maintenance is shown as "Out of service".
-- Next: People list + panel; search (`/`, scans); select several + undo;
+- Stage 3 (done): People (`vEmployees`): one `.prow` per person (role · positions · shift · contract · #number, and what they have out /
+  overdue), filters Everyone / On shift now (`onShiftNow(e)`, worked out from shift times in the company's zone) / Has items out / Inactive
+  (`S.f.empShow`; the old `#empInactive` switch is gone). Labels + import under "More" (`empMore`). Person panel (`dEmployee`): status card,
+  their items, Edit details, Details, "More actions" (`empMoreActs`: deactivate/reactivate), History. Visitors + Departments stay below the list.
+- Next: search (`/`, scans); select several + undo;
   shift handoff; empty states/hints; same four statuses everywhere; phone layout.
 
 ## Dashboard sidebar

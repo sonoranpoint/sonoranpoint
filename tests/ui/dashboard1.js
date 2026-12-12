@@ -121,7 +121,13 @@ const go = async (r) => { dom.window.location.hash = r; await sleep(30); };
     doc.querySelector("[data-act=csvActivity]").click(); await sleep(10);
     check(/Downloaded \d+ row/.test(doc.body.textContent), "activity downloads as CSV"); }
   await go("equipment"); check(doc.querySelector("[data-act=csvEquipment]") && doc.querySelector('.addpop [data-act="labOpen"]'), "equipment keeps download, labels and import under More");
-  await go("employees"); check(/On file/.test(doc.querySelector("table.cardify tbody").textContent) && !/([0-9A-F]{2}:){3}/.test(doc.querySelector("table.cardify tbody").textContent), "badges show as 'On file' with a short code, not the raw number");
+  await go("employees"); check(doc.querySelectorAll(".prow").length > 0 && !/([0-9A-F]{2}:){3}/.test(doc.querySelector(".people").textContent), "the People list doesn't show raw badge numbers");
+  doc.querySelector('[data-seg="empShow:out"]').click(); await sleep(15);
+  check(E("api.employees().filter(e => e.active && e.out).length") === doc.querySelectorAll(".prow").length && /Has /.test(doc.querySelector(".people").textContent), "Has items out shows who has something, and what");
+  doc.querySelector('[data-seg="empShow:all"]').click(); await sleep(15);
+  doc.querySelector(".prow").click(); await sleep(15);
+  check(doc.querySelector(".drawer .statcard") && doc.querySelector(".drawer .moreacts")?.hidden !== false, "a person's panel starts with what they have; deactivating is under More actions");
+  E("S.drawer = null; render()");
   await go("overview"); check(!doc.querySelector(".setup"), "the set-up checklist is hidden once the demo company is set up");
   E("window._st = api.stations; api.stations = () => []; render()"); await sleep(10);
   check(/1 of 4|2 of 4|3 of 4/.test(doc.querySelector(".setup")?.textContent || "") && doc.querySelector('.setup a[href="#stations"]'), "a company still setting up sees the checklist with a link to each step");
