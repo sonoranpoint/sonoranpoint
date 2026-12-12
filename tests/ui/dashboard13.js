@@ -35,6 +35,12 @@ const wrap = () => doc.querySelector(".wrap");
   check(q.closest(".tipw").classList.contains("open"), "tapping ? shows the tip (phones have no hover)");
   doc.body.click(); await sleep(10);
   check(!doc.querySelector(".tipw.open"), "tapping anywhere else hides it");
+  // Four statuses, same words everywhere; overdue is the only red.
+  const chip = (o) => E(`statusChip0(${JSON.stringify(o)})`);
+  check(/chip ok">Available/.test(chip({ status: "available" })) && /chip info">Checked out/.test(chip({ status: "checked_out", holder: "x" }))
+    && /chip bad">Overdue/.test(chip({ status: "checked_out", holder: "x", is_overdue: true })) && /chip quiet">Out of service</.test(chip({ status: "maintenance" }))
+    && /chip quiet">Out of service · lost/.test(chip({ status: "lost" })) && /chip quiet">Out of service · retired/.test(chip({ status: "retired" })), "four statuses: Available, Checked out, Overdue, Out of service (+ reason)");
+  check(!/chip bad/.test(chip({ status: "checked_out", holder: "x", is_extended: true, hours_out: 12 })), "out too long is a note beside Checked out, not red");
   check(errors.length === 0, "no script errors " + errors.join(";"));
   process.exit();
 })().catch((e) => { console.log("CRASH", e.stack); process.exit(1); });

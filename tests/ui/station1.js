@@ -48,7 +48,7 @@ const ALEX = "04BA00000001", JORDAN = "04BA00000002", SAM = "04BA00000003";
 
   E(`document.querySelector('#supItem').value='q52'; document.querySelector('[data-status=lost]').click()`); await sleep(50);
   await tap("04DE000502");
-  check(/LOST/.test(text()) && /Found it\? Tap your badge/.test(text()), "supervisor marks Radio 02 lost -> tapping it shows LOST, found it? tap badge");
+  check(/OUT OF SERVICE/.test(text()) && /Lost/.test(text()) && /Found it\? Tap your badge/.test(text()), "supervisor marks Radio 02 lost -> tapping it shows LOST, found it? tap badge");
   await tap(SAM, 700);
   check(/Found Radio 02/.test(text()) && /listed as lost/.test(text()), "Sam badges -> Radio 02 returned as found");
   check(E("demo.db.equipment.find(q=>q.id==='q52').status") === "available", "server shows Radio 02 available again");
@@ -56,11 +56,11 @@ const ALEX = "04BA00000001", JORDAN = "04BA00000002", SAM = "04BA00000003";
 
   E(`document.querySelector('#supItem').value='q12'; document.querySelector('[data-status=maintenance]').click()`); await sleep(50);
   await tap("04DE000102");
-  check(/IN MAINTENANCE/.test(text()) && /Can't be checked out/.test(text()), "item in maintenance -> lookup says it can't be checked out");
+  check(/OUT OF SERVICE/.test(text()) && /Can't be checked out/.test(text()), "item in maintenance -> lookup says it can't be checked out");
   await tap(ALEX, 400);
   check(/Hi, Alex/.test(text()) && !/Checked out Vacuum 02/.test(text()), "badging after a maintenance lookup just opens the session");
   await tap("04DE000102");
-  check(/Can't check out Vacuum 02/.test(text()) && /maintenance/.test(text()), "tapping it in the session -> refused, in maintenance");
+  check(/Can't check out Vacuum 02/.test(text()) && /out of service/.test(text()), "tapping it in the session -> refused, in maintenance");
   E("endSession()");
 
   toggle("#wifi", false);

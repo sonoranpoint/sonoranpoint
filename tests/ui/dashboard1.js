@@ -62,7 +62,7 @@ const go = async (r) => { dom.window.location.hash = r; await sleep(30); };
   doc.querySelector('.eqgroup [data-act="eqGroup"]').click(); await sleep(20);
   check(doc.querySelectorAll(".eqgroup.open .eqrow").length > 0 && doc.querySelector(".eqgroup .bar"), "a category opens to show its items");
   doc.querySelector('[data-seg="eqStatus:attention"]').click(); await sleep(20);
-  check(E("S.eqRows.length") === E("api.equipment().filter(EQ_ATTN).length") && /Lost since/.test(text()) && /Overdue/.test(text()), "Needs attention shows overdue, lost, problems and out of service, all opened up");
+  check(E("S.eqRows.length") === E("api.equipment().filter(EQ_ATTN).length") && /Out of service: lost since/.test(text()) && /Overdue/.test(text()), "Needs attention shows overdue, lost, problems and out of service, all opened up");
   E("S.f.eqStatus = 'lost'; render()");
   check(doc.querySelectorAll(".eqrow").length === 1 && /Lost/.test(text()) && doc.querySelector('.pill.on[aria-label^="Clear filter"]'), "a link can still ask for one status (Lost), shown as a chip to clear");
   doc.querySelector('[aria-label^="Clear filter"]').click(); await sleep(20);

@@ -263,7 +263,7 @@ html.kiosk .screen { border-radius: 0; }
 .lk-cat { font-size: 1.8cqw; letter-spacing: .08em; text-transform: uppercase; color: var(--screen-muted); font-weight: 700; }
 .lk-name { font-family: var(--display); font-weight: 700; font-size: 7cqw; line-height: .95; margin: .4cqw 0 1.4cqw; }
 .pill { display: inline-block; font-weight: 700; font-size: 2.1cqw; letter-spacing: .06em; padding: .6cqw 1.6cqw; border-radius: 99px; }
-.pill.in { background: var(--ok-bg); color: var(--ok); } .pill.out { background: var(--warn-bg); color: var(--warn); }
+.pill.in { background: var(--ok-bg); color: var(--ok); } .pill.out { background: var(--ret-bg); color: var(--ret); } .pill.late { background: var(--bad-bg); color: var(--bad); }
 .pill.lost { background: var(--bad-bg); color: var(--bad); } .pill.maint { background: var(--screen-line); color: var(--screen-ink); }
 .lk-who { margin: 1.6cqw 0 0; font-size: 2.6cqw; } .lk-who b { font-weight: 700; }
 .lk-meta { margin: .6cqw 0 0; font-size: 2cqw; color: var(--screen-muted); } .lk-meta .late { color: var(--bad); font-weight: 700; }
@@ -525,7 +525,7 @@ select, .field { background: var(--chip); border: 1px solid var(--line); border-
       <select id="supItem" aria-label="Equipment"></select>
       <div class="btns">
         <button class="pbtn danger" data-status="lost">Mark lost</button>
-        <button class="pbtn" data-status="maintenance">Send to maintenance</button>
+        <button class="pbtn" data-status="maintenance">Take out of service</button>
         <button class="pbtn" data-status="available">Back in service</button>
       </div>
       <div class="ctrl">
@@ -1375,14 +1375,15 @@ const servesItem = (q) => serves(q.contract_id) || (!!q.loan_to && serves(q.loan
 function renderLookup(el) {
   const L = S.lookup; const i = L.info; const st = i.equipment.status;
   const holder = i.holder?.name; const first = holder ? holder.split(" ")[0] : "";
-  const pill = st === "lost" ? ["lost", "LOST"] : ["maintenance", "retired"].includes(st) ? ["maint", st === "retired" ? "RETIRED" : "IN MAINTENANCE"]
-             : holder ? ["out", "CHECKED OUT"] : ["in", "AVAILABLE"];
+  // Four statuses everywhere: Available, Checked out, Overdue, Out of service (the reason sits beside it).
+  const overdue = holder && i.due_at && Date.parse(i.due_at) < clock.now();
+  const pill = ["lost", "maintenance", "retired"].includes(st) ? ["maint", "OUT OF SERVICE"] : overdue ? ["late", "OVERDUE"] : holder ? ["out", "CHECKED OUT"] : ["in", "AVAILABLE"];
   let who = "", meta = "", nextTitle, nextText, wantBadge = true;
   if (st === "lost") {
-    who = holder ? `Reported lost while checked out to <b>${esc(holder)}</b>` : "Reported lost";
+    who = holder ? `Lost while checked out to <b>${esc(holder)}</b>` : "Lost";
     nextTitle = "Found it? Tap your badge"; nextText = "It will be returned to the room as found.";
   } else if (["maintenance", "retired"].includes(st)) {
-    who = st === "retired" ? "This item has been taken out of service." : "Being repaired or checked.";
+    who = st === "retired" ? "Retired: no longer used." : "Being repaired or checked.";
     nextTitle = "Can't be checked out"; nextText = "Ask a supervisor if you need it."; wantBadge = false;
   } else if (!holder && i.contract && !(serves(i.contract.id) || (i.loan && serves(i.loan.to_id)))) {
     who = `Belongs to <b>${esc(i.contract.name)}</b>${i.loan ? `, on loan to ${esc(i.loan.to)}` : ""}.`;
@@ -2181,8 +2182,8 @@ function onlineResult(r, item, prevHolder, uid) {
     if (r.error === "item_has_problem") return { tone: "bad", kind: "refused", detail: (r.problem?.reason || "reported problem").toLowerCase(), title: "Can't check out", item: nm,
       lines: [{ text: `Reported: ${r.problem?.reason || "a problem"}.`, note: true }, { text: "A supervisor has to clear it first. Take a different one." }] };
     if (r.error === "item_lost") return { tone: "bad", kind: "refused", detail: "listed as lost", title: "Listed as lost", item: nm, lines: [{ text: "Tap it again to return it as found." }] };
-    if (r.error === "item_unavailable") return { tone: "bad", kind: "refused", detail: r.equipment?.status === "retired" ? "out of service" : "in maintenance", title: "Can't check out", item: nm,
-      lines: [{ text: r.equipment?.status === "retired" ? "It's been taken out of service." : "It's in maintenance.", note: true }, { text: "Ask a supervisor if you need it." }] };
+    if (r.error === "item_unavailable") return { tone: "bad", kind: "refused", detail: "out of service", title: "Can't check out", item: nm,
+      lines: [{ text: r.equipment?.status === "retired" ? "It's out of service: retired." : "It's out of service.", note: true }, { text: "Ask a supervisor if you need it." }] };
     return { tone: "bad", kind: "refused", detail: "try again", title: "Didn't go through", item: item?.name || "", lines: [{ text: "Try again. Error: " + r.error }] };
   }
   const cached = S.saved.cache.equipment.find((q) => q.id === r.equipment.id);
@@ -2205,7 +2206,7 @@ function onlineResult(r, item, prevHolder, uid) {
     else { dueText = "No time limit"; detail = "no limit"; lines.push({ text: "No time limit" }); }
     if (f.has("no_active_shift")) lines.push({ text: "You're not on a scheduled shift, so the standard time limit applies." });
     if (f.has("conflict_already_held")) { tone = "warn"; lines.unshift({ text: `Was still checked out to ${empName(prevHolder)}. It's yours now.`, note: true }); }
-    if ([...f].some((x) => x.startsWith("item_"))) { tone = "warn"; lines.unshift({ text: "This item is marked for maintenance. Let a supervisor know.", note: true }); }
+    if ([...f].some((x) => x.startsWith("item_"))) { tone = "warn"; lines.unshift({ text: "This item is marked out of service. Let a supervisor know.", note: true }); }
     if (r.loan_from) lines.unshift({ text: `On loan from ${r.loan_from}. Return it when you're done.`, note: true });
     const pb = r.problem || (f.has("reported_problem") ? cached?.problem : null);
     if (pb) { tone = "warn"; lines.unshift({ text: `Reported: ${pb.reason}. Look it over before you use it.`, note: true }); }
@@ -2462,7 +2463,7 @@ function renderStaff(el) {
   else if (T.view === "menu") body = `<div class="tiles">
       ${sCan("people") ? `<button class="tile" data-act="addEmp"><b>Add employee</b><span>Name, then their badge or its barcode</span></button>` : ""}
       ${sCan("equipment") ? `<button class="tile" data-act="addEq"><b>Add ${esc(term().equipment.toLowerCase())}</b><span>Name, then its tag or barcode</span></button>` : ""}
-      ${sCan("status") || sCan("equipment") ? `<button class="tile" data-act="item"><b>${esc(term().equipment)} status</b><span>Lost, maintenance, new tag</span></button>` : ""}
+      ${sCan("status") || sCan("equipment") ? `<button class="tile" data-act="item"><b>${esc(term().equipment)} status</b><span>Lost, out of service, new tag</span></button>` : ""}
       ${sCan("people") || sCan("remove_people") ? `<button class="tile" data-act="people"><b>Employees</b><span>${(T.data.roles || []).length ? "Roles, PINs, badges" : "Replace a lost badge"}${sCan("remove_people") ? ", deactivate" : ""}</span></button>` : ""}
       <button class="tile" data-act="station"><b>Station</b><span>${admin ? "Wi-Fi, server, sync, unpair" : "Sync and connection"}</span></button>
       <button class="tile primary" data-act="checkout"><b>Check out ${esc(term().equipment.toLowerCase())}</b><span>Use your fob like a badge</span></button>
@@ -2513,7 +2514,7 @@ function captureHtml() {
   const cfg = {
     newBadge: ["Tap their new badge", `Registering ${[f.first, f.last].filter(Boolean).join(" ")}${f.role ? " as " + aRole(roleInfo(f.role).label) : ""}.`, "Use a badge that isn't registered yet."],
     newTag: ["Tap the new tag", `Registering ${f.name}.`, "Stick the tag on the item first, then tap it here."],
-    item: ["Tap the item", "See its status, mark it lost or in maintenance, or give it a new tag.", ""],
+    item: ["Tap the item", "See its status, mark it lost or out of service, or give it a new tag.", ""],
     replaceBadge: ["Tap the replacement badge", `For ${T.person?.name}. Their old badge stops working.`, ""],
     replaceTag: ["Tap the replacement tag", `For ${T.item?.equipment.name}. The old tag stops working.`, ""],
   }[c.kind];
@@ -2596,8 +2597,9 @@ function itemHtml() {
   const T = S.staff, st0 = sCan("status");
   if (!T.item) return captureHtml();
   const i = T.item, st = i.equipment.status;
-  const label = { available: "Available", checked_out: "Checked out", lost: "Lost", maintenance: "In maintenance", retired: "Retired" }[st];
-  const pill = st === "lost" || st === "retired" ? "lost" : st === "maintenance" ? "maint" : i.holder ? "out" : "in";
+  const late = i.holder && i.due_at && Date.parse(i.due_at) < clock.now();
+  const label = { lost: "Out of service: lost", maintenance: "Out of service", retired: "Out of service: retired" }[st] || (late ? "Overdue" : i.holder ? "Checked out" : "Available");
+  const pill = ["lost", "maintenance", "retired"].includes(st) ? "maint" : late ? "late" : i.holder ? "out" : "in";
   return `<div class="detail"><div>
       ${catLabel(i.equipment.category, i.equipment.name) ? `<div class="lk-cat">${esc(catLabel(i.equipment.category, i.equipment.name))}</div>` : ""}<h3>${esc(i.equipment.name)}</h3>
       <span class="pill ${pill}">${esc(label.toUpperCase())}</span>
@@ -2609,7 +2611,7 @@ function itemHtml() {
       ${st0 && i.problem ? `<button class="sbtn primary" data-act="clearProblem">Problem fixed: clear it</button>` : ""}
       ${!st0 ? "" : i.loan ? `<button class="sbtn" data-act="endLoan">End the loan</button>` : i.contract && serves(i.contract.id) && lendTargets().length ? `<button class="sbtn" data-act="lend">Lend to another ${esc(cTerm().toLowerCase())}</button>` : ""}
       ${st0 && st !== "lost" ? `<button class="sbtn danger" data-status="lost" data-act="setStatus">Mark lost</button>` : ""}
-      ${st0 && st !== "maintenance" ? `<button class="sbtn" data-status="maintenance" data-act="setStatus">Send to maintenance</button>` : ""}
+      ${st0 && st !== "maintenance" ? `<button class="sbtn" data-status="maintenance" data-act="setStatus">Take out of service</button>` : ""}
       ${st0 && ["lost", "maintenance", "retired"].includes(st) ? `<button class="sbtn primary" data-status="available" data-act="setStatus">Back in service</button>` : ""}
       ${st0 ? `<button class="sbtn" data-act="replaceTag">Give it a new tag</button>` : ""}
       ${sCan("equipment") && st !== "retired" ? `<button class="sbtn danger" data-status="retired" data-act="setStatus">Retire (take out of service)</button>` : ""}
@@ -2817,7 +2819,7 @@ document.addEventListener("click", async (e) => {
     if (r.ok) {
       try { const i = await call("station_item_status", { p_device_key: S.saved.deviceKey, p_equipment_uid: T.itemUid }); if (i.ok) T.item = i; } catch {}
       setMsg("ok", { lost: `${r.equipment.name} is marked lost. Whoever finds it can tap it with their badge to return it.`,
-        maintenance: `${r.equipment.name} is in maintenance and can't be checked out.`, retired: `${r.equipment.name} is retired.`,
+        maintenance: `${r.equipment.name} is out of service and can't be checked out.`, retired: `${r.equipment.name} is out of service: retired.`,
         available: `${r.equipment.name} is back in service.` }[status]); beep("ok"); refreshData();
     } else { beep("bad"); setMsg("bad", staffError(r)); }
     return renderMain();
@@ -2871,7 +2873,7 @@ document.addEventListener("keydown", (e) => {
 function renderBench() {
   const db = demo.db;
   const sel = $("#supItem"); const keep = sel.value;
-  sel.innerHTML = db.equipment.map((q) => `<option value="${q.id}">${esc(q.name)}${q.status === "lost" ? " (lost)" : q.status === "maintenance" ? " (maintenance)" : q.current_employee_id ? " (out)" : ""}</option>`).join("");
+  sel.innerHTML = db.equipment.map((q) => `<option value="${q.id}">${esc(q.name)}${q.status === "lost" ? " (lost)" : q.status === "maintenance" ? " (out of service)" : q.current_employee_id ? " (out)" : ""}</option>`).join("");
   if (keep) sel.value = keep;
   $("#ruleReturn").checked = !!db.org.settings.allow_return_by_other;
   const nm = (id) => demo.emp(id)?.name || "?";
@@ -2901,7 +2903,7 @@ function renderBench() {
     const lim = c.rule === "hours" ? `${c.hours}h limit` : c.rule === "shift_end" ? "due end of shift" : "no limit";
     return `<div class="cat">${esc(c.name)} · ${lim}</div><div class="tags">` +
       db.equipment.filter((q) => q.category_id === c.id).map((q) => `<button class="tag${q.nfc_uid ? "" : " unknown"}" ${q.nfc_uid ? `data-uid="${q.nfc_uid}"` : "disabled"}><b>${esc(q.name)}</b>
-        <small>${q.status === "lost" ? `<span class="who lost">LOST</span>` : q.status === "maintenance" ? `<span class="who">MAINTENANCE</span>`
+        <small>${q.status === "lost" ? `<span class="who lost">LOST</span>` : q.status === "maintenance" ? `<span class="who">OUT OF SERVICE</span>`
           : q.current_employee_id ? `<span class="who">${esc(demo.emp(q.current_employee_id).name)}</span>` : q.nfc_uid ? (window.SP_TRY ? "Available" : fmtUid(q.nfc_uid)) : "No tag yet"}</small></button>`).join("") + `</div>`;
   }).join("") + `<div class="cat">Other</div><div class="tags"><button class="tag unknown" data-blank="tag"><b>Blank tag</b><small>Not registered yet</small></button></div>`;
 }

@@ -255,7 +255,11 @@ See README.md for the full product description.
   hover/focus, tap toggles via act `tip`, a click elsewhere closes) on Show, Needs attention, Shifts Grace, Settings time limit/out-too-long.
   Home `gettingStarted()` steps carry buttons (newEq/newEmp/addStationGo + "Use a spreadsheet"); logo step (whole-company only) is done
   with a logo or a main color other than the default #0B2350. Tests: `dashboard13.js`.
-- Next: same four statuses everywhere; phone layout.
+- Stage 8 (done): four statuses everywhere: Available (green), Checked out (blue), Overdue (red, the only red), Out of service (grey; lost and
+  retired are Out of service + the reason: "Out of service · lost"). Out too long, problems (warn even when they block) and loans are notes
+  beside the status. Dashboard `statusChip0`/`statusText0`/`eqStateCard`/`eqWhere`/`eqStatusWord`; station lookup + staff item pills
+  (`.pill.late` red, `.pill.out` blue) and "Take out of service" (was "Send to maintenance"); phone `statusChip` (Available, Checked out · who).
+- Next: phone layout.
 
 ## Dashboard sidebar
 - Dark blue with the company's light logo (`organizations.logo_dark_url`, migration 22) when they have one; otherwise `.side.light`

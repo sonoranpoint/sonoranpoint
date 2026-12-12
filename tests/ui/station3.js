@@ -83,7 +83,7 @@ const DANA = "04BA0000000A", MORGAN = "04BA0000000B";
   await click('[data-act="item"]', 50); await tap("04DE000101", 500);
   check(/Vacuum 01/.test(text()) && /AVAILABLE/.test(text()) && /Mark lost/.test(text()) && /Retire/.test(text()), "Equipment status: tap an item -> its status + actions (a Manager can retire)");
   await click('[data-act="setStatus"][data-status="maintenance"]', 500);
-  check(/in maintenance and can't be checked out/.test(text()) && /IN MAINTENANCE/.test(text()), "send to maintenance");
+  check(/out of service and can't be checked out/.test(text()) && /OUT OF SERVICE/.test(text()), "send to maintenance");
   await click('[data-act="setStatus"][data-status="available"]', 500);
   check(/back in service/.test(text()), "back in service");
   await click('[data-act="replaceTag"]', 50); await tap("04DE0000F101", 600);

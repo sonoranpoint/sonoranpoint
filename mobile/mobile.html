@@ -49,6 +49,8 @@ textarea.field { min-height: 84px; resize: vertical; }
 label.lab { display: flex; flex-direction: column; gap: 6px; font-weight: 700; font-size: 15px; }
 .chip { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 99px; font-size: 13.5px; font-weight: 700; white-space: nowrap; }
 .chip.ok { background: var(--ok-bg); color: var(--ok); } .chip.warn { background: var(--warn-bg); color: var(--warn); } .chip.bad { background: var(--bad-bg); color: var(--bad); }
+.chip.info { background: #e2eef9; color: #1f5f9e; } .chip.quiet { background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); }
+@media (prefers-color-scheme: dark) { .chip.info { background: #12325a; color: #a9cdf5; } }
 .flags { display: flex; flex-wrap: wrap; gap: 6px; }
 .err { color: var(--bad); font-weight: 700; min-height: 1em; }
 .err:empty { display: none; }
@@ -278,7 +280,7 @@ async function start() {
 
 /* ================= Screens ================= */
 const FLAG = {
-  out_of_service: ["bad", "Out of service"], open_problems: ["warn", "Open problem"], out_without_pre: ["bad", "Out without a pre-shift"],
+  out_of_service: ["quiet", "Out of service"], open_problems: ["warn", "Open problem"], out_without_pre: ["bad", "Out without a pre-shift"],
   returned_without_post: ["warn", "Returned without a post-shift"], post_overdue: ["warn", "Post-shift not done"],
 };
 const flagsHtml = (v) => (v.flags || []).length ? `<div class="flags">${v.flags.map((f) => `<span class="chip ${FLAG[f]?.[0] || "warn"}">${esc(FLAG[f]?.[1] || f)}</span>`).join("")}</div>` : "";
@@ -286,7 +288,8 @@ const flagsHtml = (v) => (v.flags || []).length ? `<div class="flags">${v.flags.
 const unitOf = (v) => v.asset || ((S.home?.vehicles || []).some((x) => x.id !== v.id && x.name === v.name) ? v.barcode || "" : "");
 const vName = (v) => v.name + (unitOf(v) ? " " + unitOf(v) : "");
 const vNameHtml = (v) => esc(v.name) + (unitOf(v) ? ` <span class="unit">${esc(unitOf(v))}</span>` : "");
-const statusChip = (v) => v.status === "maintenance" ? "" : v.checked_out_by ? `<span class="chip warn">Out with ${esc(v.mine ? "you" : v.checked_out_by)}</span>` : `<span class="chip ok">Ready</span>`;
+// Same four statuses as the dashboard and station: Available, Checked out, Overdue, Out of service (shown by its flag).
+const statusChip = (v) => v.status === "maintenance" ? "" : v.checked_out_by ? `<span class="chip info">Checked out · ${esc(v.mine ? "you" : v.checked_out_by)}</span>` : `<span class="chip ok">Available</span>`;
 const doneLine = (i, word) => i ? `${esc(fmtTime(i.at))} · ${esc(i.by || "")}${i.problems ? ` · ${i.problems} problem${i.problems === 1 ? "" : "s"}` : ""}` : `<span class="muted">No ${word} yet</span>`;
 
 function topBar(title, back) {

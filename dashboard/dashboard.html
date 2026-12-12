@@ -778,7 +778,9 @@ function downloadCsv(name, header, rows) {
 }
 const csvWhen = (ms) => (ms ? new Intl.DateTimeFormat("en-US", { timeZone: tz(), year: "numeric", month: "2-digit", day: "2-digit", hour: "numeric", minute: "2-digit" }).format(new Date(ms)) : "");
 function statusText(q) { return statusText0(q) + (q.problem ? ` (${q.problem.reason})` : "") + (q.loan ? ` (on loan to ${contractName(q.loan.to)})` : ""); }
-function statusText0(q) { return q.status === "lost" ? "Lost" : q.status === "maintenance" ? "Maintenance" : q.status === "retired" ? "Retired" : q.is_overdue ? "Overdue" : q.is_extended ? "Out too long" : q.holder ? "Checked out" : "Available"; }
+// Four statuses everywhere (redesign stage 8): Available, Checked out, Overdue, Out of service (+ the reason: lost or retired).
+// Overdue is the only red. Out too long, problems and loans are notes beside the status, not statuses.
+function statusText0(q) { return q.status === "lost" ? "Out of service: lost" : q.status === "maintenance" ? "Out of service" : q.status === "retired" ? "Out of service: retired" : q.is_overdue ? "Overdue" : q.is_extended ? "Checked out (out too long)" : q.holder ? "Checked out" : "Available"; }
 const HOUR = 3600000, MIN = 60000, DAY = 86400000;
 
 /* ---- Time zone helpers (company time zone) ---- */
@@ -1009,7 +1011,7 @@ const can = (need) => RANK[DB.me.role] >= RANK[need];
 /* Permissions (migration 40). Admins have all; built-in roles have a fixed set; a custom role has its own boxes. */
 const PERMS = [["people", "People", "Add and edit employees, issue and replace badges, put people on shifts, give positions"],
   ["remove_people", "Deactivate people", "Deactivate and reactivate employees"],
-  ["status", "Equipment status", "Mark items lost or in maintenance, report and clear problems, lend items"],
+  ["status", "Equipment status", "Mark items lost or out of service, report and clear problems, lend items"],
   ["reports", "Shift reports", "Sign off shift reports"], ["alerts", "Alerts", "Mark alerts seen"],
   ["visitors", "Visitors", "Let people from other contracts use your stations"],
   ["equipment", "Equipment", "Add, edit and remove equipment, categories, time limits, import, labels"],
@@ -1069,7 +1071,7 @@ const posText = (p) => p.dept && deptName(p.dept) ? `${p.title} – ${deptName(p
 const posShort = (e) => (e.positions || []).map((p) => p.dept && deptName(p.dept) && p.title.toLowerCase() === accessLabel(accessOf(e)).toLowerCase() ? deptName(p.dept) : posText(p));
 const POS_TITLES = ["Lead", "Supervisor", "Manager", "Duty manager", "Trainer"];
 // Vehicles (migration 46): equipment with an inspection checklist. Flags follow private.vehicle_state on the server.
-const VFLAG = { out_of_service: ["bad", "Out of service"], open_problems: ["warn", "Open problem"], out_without_pre: ["bad", "Out without a pre-shift"],
+const VFLAG = { out_of_service: ["quiet", "Out of service"], open_problems: ["warn", "Open problem"], out_without_pre: ["bad", "Out without a pre-shift"],
   returned_without_post: ["warn", "Returned without a post-shift"], post_overdue: ["warn", "Post-shift not done"] };
 const checklistOf = (id) => (DB.checklists || []).find((c) => c.id === id);
 function vehicleState(q) {
@@ -1220,7 +1222,7 @@ const api = {
     const q = eqOf(id);
     q.status = status === "available" ? (q.holder ? "checked_out" : "available") : status;
     if (status === "lost") { q.lost_at = Date.now(); DB.alerts.filter((a) => a.eq === id && !a.resolved_at).forEach((a) => { a.resolved_at = Date.now(); }); }
-    DB.audit.push({ at: Date.now(), actor: DB.me.name, text: { lost: `marked ${q.name} lost`, maintenance: `sent ${q.name} to maintenance`, retired: `retired ${q.name}` }[status] || `put ${q.name} back in service` });
+    DB.audit.push({ at: Date.now(), actor: DB.me.name, text: { lost: `marked ${q.name} lost`, maintenance: `took ${q.name} out of service`, retired: `retired ${q.name}` }[status] || `put ${q.name} back in service` });
   },
   /* update equipment (time_limit_mode, checkout_hours, extended_alert_hours) */
   setItemLimits(id, mode, hours, extended) { Object.assign(eqOf(id), { mode, hours: hours ?? null, extended: extended ?? null }); },
@@ -1642,19 +1644,19 @@ function limitText(l) { return l.rule === "none" ? "No limit" : l.rule === "shif
 function statusChip(q) {
   const base = statusChip0(q);
   const loan = q.loan ? ` <span class="chip info" title="On loan">On loan · ${esc(contractName(q.loan.to))}</span>` : "";
-  return (q.problem ? `${base} <span class="chip ${q.problem.blocks ? "bad" : "warn"}" title="Reported problem">${ic("wrench")}${esc(q.problem.reason)}</span>` : base) + loan;
+  return (q.problem ? `${base} <span class="chip warn" title="Reported problem">${ic("wrench")}${esc(q.problem.reason)}</span>` : base) + loan;
 }
 function statusChip0(q) {
-  if (q.status === "lost") return `<span class="chip bad">Lost</span>`;
+  if (q.status === "lost") return `<span class="chip quiet">Out of service · lost</span>`;
   if (q.status === "maintenance") return `<span class="chip quiet">Out of service</span>`;
-  if (q.status === "retired") return `<span class="chip quiet">Retired</span>`;
+  if (q.status === "retired") return `<span class="chip quiet">Out of service · retired</span>`;
   if (q.is_overdue) return `<span class="chip bad">Overdue</span>`;
-  if (q.is_extended) return `<span class="chip warn">Out ${dur(q.hours_out)}</span>`;
+  if (q.is_extended) return `<span class="chip info">Checked out</span> <span class="chip warn">Out ${dur(q.hours_out)}</span>`;
   if (q.holder) return `<span class="chip info">Checked out</span>`;
   return `<span class="chip ok">Available</span>`;
 }
 const ROLE = { employee: "Employee", manager: "Manager", admin: "Admin" };
-const OUTCOME = { not_returned: ["bad", "Still out"], returned_late: ["warn", "Returned late"], taken_by_other: ["info", "Picked up by someone else"], lost: ["bad", "Marked lost"] };
+const OUTCOME = { not_returned: ["bad", "Still out"], returned_late: ["warn", "Returned late"], taken_by_other: ["info", "Picked up by someone else"], lost: ["quiet", "Marked lost"] };
 
 /* =====================================================================
    App state + routing
@@ -1858,7 +1860,7 @@ function searchActions() {
     has("equipment") && ["import spreadsheet csv excel upload", "Import from a spreadsheet", "", "import-equipment"], ["settings categories time limits email", "Settings", "", "settings"]].filter(Boolean);
 }
 function eqStatusWord(x) {
-  return x.status === "lost" ? "Lost" : x.status === "maintenance" ? "Out of service" : x.status === "retired" ? "Retired"
+  return x.status === "lost" ? "Out of service · lost" : x.status === "maintenance" ? "Out of service" : x.status === "retired" ? "Out of service · retired"
     : x.is_overdue ? `Overdue · ${x.holderName || ""}` : x.holder ? `Checked out · ${x.holderName || ""}` : "Available";
 }
 function searchResults(q) {
@@ -1916,14 +1918,14 @@ function attentionItems() {
         sub: `With ${a.employee} since ${fmtWhen(a.out_at)} (${dur((Date.now() - a.out_at) / HOUR)})${ack ? ` · Seen by ${ack.ack_by}${ack.notes ? ": " + ack.notes : ""}` : ""}`,
         open: ["equipment", a.eq], acked: list.every((x) => x.ack_at) };
     }),
-    ...api.problems().filter((p) => !p.cleared_at).map((p) => ({ sev: p.blocks ? "bad" : "warn", at: p.at, icon: "wrench", label: "Problem", title: `${p.equipment}: ${p.reason}`,
+    ...api.problems().filter((p) => !p.cleared_at).map((p) => ({ sev: "warn", at: p.at, icon: "wrench", label: "Problem", title: `${p.equipment}: ${p.reason}`,
       sub: `Reported by ${p.by}${p.place ? " at " + p.place : ""}, ${ago(p.at)}.${p.blocks ? " Can't be checked out until it's cleared." : ""}${p.notes ? ` “${p.notes}”` : ""}`,
       open: ["equipment", p.eq] })),
     ...vehicles().flatMap((v) => v.state.flags.filter((f) => f !== "open_problems" && !(f === "out_of_service" && v.state.flags.includes("open_problems"))).map((f) => ({
       sev: VFLAG[f]?.[0] || "warn", at: v.state.pre?.at || Date.now(), icon: "truck", label: "Vehicle", title: `${v.name}: ${VFLAG[f]?.[1] || f}`,
       sub: f === "out_of_service" ? "Marked out of service. Put it back in service once it's fixed." : `Last pre-shift ${v.state.pre ? `${fmtWhen(v.state.pre.at)} by ${v.state.pre.by}` : "never"}; last post-shift ${v.state.post ? `${fmtWhen(v.state.post.at)} by ${v.state.post.by}` : "never"}.`,
       open: ["equipment", v.id] }))),
-    ...lost.map((q) => ({ sev: "bad", at: q.lost_at, label: "Lost", title: `${q.name} is lost`, sub: `Last with ${q.holderName || "unknown"}. Whoever finds it can tap it at a station.`, open: ["equipment", q.id] })),
+    ...lost.map((q) => ({ sev: "warn", at: q.lost_at, label: "Lost", title: `${q.name} is lost`, sub: `Last with ${q.holderName || "unknown"}. Whoever finds it can tap it at a station.`, open: ["equipment", q.id] })),
     ...st.filter((s) => !s.online && !s.revoked && !s.pending).map((s) => ({ sev: "quiet", at: s.last_seen, label: "Station", title: `${s.name} is offline`, sub: `Last connected ${ago(s.last_seen)}. Taps are stored on the station and will sync when it reconnects.`, open: ["station", s.id] })),
   ].sort((a, b) => (!!a.acked - !!b.acked) || (b.at - a.at));
 }
@@ -2014,20 +2016,20 @@ function tip(text) { const id = "tip" + (++TIP_N);
 /* ---------------- Equipment ---------------- */
 // Equipment, grouped by category (redesign stage 2). Three filters; older links can still ask for one status (shown as a chip to clear).
 const EQ_ATTN = (x) => x.is_overdue || x.is_extended || x.status === "lost" || x.status === "maintenance" || !!x.problem;
-const EQ_ONE = { overdue: "Overdue", extended: "Out too long", available: "Available", lost: "Lost", maintenance: "Maintenance", problem: "Has a problem" };
+const EQ_ONE = { overdue: "Overdue", extended: "Out too long", available: "Available", lost: "Lost", maintenance: "Out of service", problem: "Has a problem" };
 function eqOpenSet() { try { return new Set(JSON.parse(localStorage.getItem("sp.eqOpen") || "[]")); } catch { return new Set(); } }
 function eqKeepOpen(set) { try { localStorage.setItem("sp.eqOpen", JSON.stringify([...set])); } catch {} }
 function eqWhere(x) {
-  if (x.status === "lost") return `Lost${x.lost_at ? ` since ${esc(fmtWhen(x.lost_at))}` : ""}${x.holderName ? `, last with <b>${esc(x.holderName)}</b>` : ""}`;
+  if (x.status === "lost") return `Out of service: lost${x.lost_at ? ` since ${esc(fmtWhen(x.lost_at))}` : ""}${x.holderName ? `, last with <b>${esc(x.holderName)}</b>` : ""}`;
   if (x.holder) return `With <b>${esc(x.holderName || "someone")}</b> since ${esc(fmtWhen(x.out_at))}${x.due_at ? `, ${x.is_overdue ? "was due" : "due"} ${esc(fmtWhen(x.due_at))}` : ""}`;
   if (x.status === "maintenance") return "Out of service";
-  if (x.status === "retired") return "Retired";
+  if (x.status === "retired") return "Out of service: retired";
   return `<span class="okt">Available</span>`;
 }
 // Only what the sentence beside it doesn't already say: overdue, out too long, a problem, a loan.
 function eqChips(x) {
   return [x.is_overdue && `<span class="chip bad">Overdue</span>`, !x.is_overdue && x.is_extended && `<span class="chip warn">Out ${dur(x.hours_out)}</span>`,
-    x.problem && `<span class="chip ${x.problem.blocks ? "bad" : "warn"}">${ic("wrench")}${esc(x.problem.reason)}</span>`,
+    x.problem && `<span class="chip warn">${ic("wrench")}${esc(x.problem.reason)}</span>`,
     x.loan && `<span class="chip info">On loan · ${esc(contractName(x.loan.to))}</span>`].filter(Boolean).join("");
 }
 /* ---- Select several (redesign stage 5): tick items, then act on all of them at once; every change can be undone. ---- */
@@ -2085,7 +2087,7 @@ function vEquipment() {
     </div>
     ${groups.map((g) => { const its = g.items, key = g.id || "none", isOpen = filtering || open.has(key);
       const out = its.filter(isOut).length, avail = its.filter((x) => x.status === "available" && !x.holder).length;
-      const n = (fn) => its.filter(fn).length, warn = [[n((x) => x.is_overdue), "overdue", "bad"], [n((x) => x.status === "lost"), "lost", "bad"], [n((x) => x.problem), "problem", "warn"], [n((x) => x.status === "maintenance"), "out of service", "quiet"]].filter(([c]) => c);
+      const n = (fn) => its.filter(fn).length, warn = [[n((x) => x.is_overdue), "overdue", "bad"], [n((x) => x.status === "lost"), "lost", "quiet"], [n((x) => x.problem), "problem", "warn"], [n((x) => x.status === "maintenance"), "out of service", "quiet"]].filter(([c]) => c);
       return `<section class="eqgroup panel ${isOpen ? "open" : ""}" aria-label="${esc(g.name)}">
         <button class="eqhead" data-act="eqGroup" data-k="${key}" aria-expanded="${isOpen}">
           <span class="nm">${esc(g.name)} <span class="n">${its.length}</span></span>
@@ -2530,7 +2532,7 @@ function csvReports() {
 function problemRow(p, withItem = true) {
   const clearing = S.f.clearing === p.id;
   return `<div class="row prob" style="grid-template-columns:auto minmax(0,1fr) auto">
-    <span class="chip ${p.cleared_at ? "quiet" : p.blocks ? "bad" : "warn"}">${esc(p.reason)}</span>
+    <span class="chip ${p.cleared_at ? "quiet" : "warn"}">${esc(p.reason)}</span>
     <span>${withItem ? `<b><button class="link" data-open="equipment:${p.eq}">${esc(p.equipment)}</button></b>` : ""}
       <span class="sub">Reported by ${esc(p.by || "someone")}${p.place ? " at " + esc(p.place) : ""} · ${esc(fmtWhen(p.at))}${!p.cleared_at && p.blocks ? " · can't be checked out" : ""}</span>
       ${p.notes ? `<span class="sub note">“${esc(p.notes)}”</span>` : ""}
@@ -2978,8 +2980,8 @@ function drawerHead(title, sub, extra = "") {
 }
 // One item, everything in one place (redesign stage 2): where it is now, problems, details, history; less-used actions under "More actions".
 function eqStateCard(x) {
-  const k = x.status === "lost" ? ["bad", "Lost"] : x.status === "maintenance" ? ["quiet", "Out of service"] : x.status === "retired" ? ["quiet", "Retired"]
-    : x.is_overdue ? ["bad", "Overdue"] : x.is_extended ? ["warn", `Out ${dur(x.hours_out)}`] : x.holder ? ["info", "Checked out"] : ["ok", "Available"];
+  const k = x.status === "lost" ? ["quiet", "Out of service · lost"] : x.status === "maintenance" ? ["quiet", "Out of service"] : x.status === "retired" ? ["quiet", "Out of service · retired"]
+    : x.is_overdue ? ["bad", "Overdue"] : x.is_extended ? ["warn", `Checked out · out ${dur(x.hours_out)}`] : x.holder ? ["info", "Checked out"] : ["ok", "Available"];
   const who = x.holderName ? `<button class="link" data-open="employee:${x.holder}">${esc(x.holderName)}</button>` : "";
   const big = x.status === "lost" ? (who ? `Last with ${who}` : "Not seen since it was marked lost") : x.status === "retired" ? "Removed from use"
     : x.holder ? `With ${who}` : x.status === "maintenance" ? "Can't be checked out until it's back in service" : "";
