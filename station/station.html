@@ -1397,7 +1397,7 @@ function renderLookup(el) {
     if (settings().allow_return_by_other) { nextTitle = "Returning it? Tap your badge"; nextText = `It goes back to the room. ${esc(first)} won't have it anymore.`; }
     else { nextTitle = `${esc(first)} needs to return it`; nextText = `It has to be returned before anyone else can take it. ${esc(first)} can tap a badge to return it.`; }
   } else {
-    who = "In the room and ready to go.";
+    who = "";   // the Available chip says it all
     nextTitle = "Tap your badge to check it out"; nextText = "Then tap any other items you need.";
   }
   const left = Math.max(0, LOOKUP_MS - (Date.now() - L.at));
@@ -1407,7 +1407,7 @@ function renderLookup(el) {
         ${catLabel(i.equipment.category, i.equipment.name) ? `<div class="lk-cat">${esc(catLabel(i.equipment.category, i.equipment.name))}</div>` : ""}
         <div class="lk-name">${esc(i.equipment.name)}</div>
         <span class="pill ${pill[0]}">${pill[1]}</span>
-        <p class="lk-who">${who}</p>
+        ${who ? `<p class="lk-who">${who}</p>` : ""}
         ${meta ? `<p class="lk-meta">${meta}</p>` : ""}
         ${i.problem ? `<p class="lk-prob ${i.problem.blocks_checkout ? "stop" : ""}">Reported: <b>${esc(i.problem.reason)}</b></p>` : ""}
         ${i.contract && (holder || serves(i.contract.id) || (i.loan && serves(i.loan.to_id))) ? `<p class="lk-meta">${i.loan && serves(i.loan.to_id) && !serves(i.contract.id) ? `On loan from <b>${esc(i.contract.name)}</b>` : `Belongs to <b>${esc(i.contract.name)}</b>${i.loan ? `, on loan to ${esc(i.loan.to)}` : ""}`}</p>` : ""}

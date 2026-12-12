@@ -2765,10 +2765,10 @@ function eqStateCard(x) {
     : x.is_overdue ? ["bad", "Overdue"] : x.is_extended ? ["warn", `Out ${dur(x.hours_out)}`] : x.holder ? ["info", "Checked out"] : ["ok", "Available"];
   const who = x.holderName ? `<button class="link" data-open="employee:${x.holder}">${esc(x.holderName)}</button>` : "";
   const big = x.status === "lost" ? (who ? `Last with ${who}` : "Not seen since it was marked lost") : x.status === "retired" ? "Removed from use"
-    : x.holder ? `With ${who}` : x.status === "maintenance" ? "Can't be checked out until it's back in service" : "In the room, ready to check out";
+    : x.holder ? `With ${who}` : x.status === "maintenance" ? "Can't be checked out until it's back in service" : "";
   const small = x.holder && x.status !== "lost" ? `Since ${esc(fmtWhen(x.out_at))} (${dur(x.hours_out)}).${x.due_at ? ` ${x.is_overdue ? "Was due" : "Due back by"} ${esc(fmtWhen(x.due_at))}.` : ""}`
     : x.status === "lost" && x.lost_at ? `Marked lost ${esc(fmtWhen(x.lost_at))}. Tapping it at a station brings it back.` : "";
-  return `<div class="statcard ${k[0]}"><span class="lbl">${k[1]}</span><b>${big}</b>${small ? `<span>${small}</span>` : ""}
+  return `<div class="statcard ${k[0]}">${big ? `<span class="lbl">${k[1]}</span><b>${big}</b>` : `<b>${k[1]}</b>`}${small ? `<span>${small}</span>` : ""}
     ${x.loan ? `<span>On loan to <b>${esc(contractName(x.loan.to))}</b> since ${esc(fmtWhen(x.loan.at))}.</span>` : ""}</div>`;
 }
 function dEquipment(id) {

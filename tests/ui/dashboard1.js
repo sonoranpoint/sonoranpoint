@@ -71,7 +71,7 @@ const go = async (r) => { dom.window.location.hash = r; await sleep(30); };
   const id = E("DB.equipment.find(q => q.status === 'available').id");
   doc.querySelector(`[data-open="equipment:${id}"]`).click(); await sleep(20);
   check(/History/.test(doc.querySelector(".drawer").textContent), "item details open with history");
-  check(/Available/.test(doc.querySelector(".drawer .statcard").textContent) && /ready to check out/.test(doc.querySelector(".drawer .statcard").textContent), "the item panel says where it is in plain words");
+  check(doc.querySelector(".drawer .statcard").textContent.trim() === "Available", "the item panel says where it is in plain words");
   check(doc.querySelector(".drawer .moreacts").hidden && doc.querySelector('[data-act="eqMoreActs"]').getAttribute("aria-expanded") === "false", "less-used actions are folded under More actions");
   doc.querySelector('[data-act="eqMoreActs"]').click(); await sleep(10);
   check(!doc.querySelector(".drawer .moreacts").hidden && /Take out of service/.test(doc.querySelector(".drawer").textContent), "More actions opens");
