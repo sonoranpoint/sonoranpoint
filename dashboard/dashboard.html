@@ -647,6 +647,15 @@ button.ev { width: 100%; background: none; border-left: 0; border-right: 0; bord
 .prow { grid-template-columns: 38px minmax(0, 1fr) minmax(0, 1fr); padding: 12px 20px; } .prow.off { opacity: .55; }
 .prow .has { font-size: 14.5px; } .prow .has.bad { color: var(--bad); font-weight: 700; } .prow .has .sub { margin-top: 1px; }
 @media (max-width: 720px) { .prow { grid-template-columns: 38px minmax(0, 1fr); } .prow .has { grid-column: 2; } }
+.eqline { display: flex; align-items: stretch; border-top: 1px solid var(--line); } .eqline .eqrow { border-top: 0; flex: 1; min-width: 0; }
+.eqline.picked { background: var(--brand-soft); } .eqline .pick { display: flex; align-items: center; padding: 0 0 0 20px; cursor: pointer; }
+.eqline .pick input { width: 20px; height: 20px; accent-color: var(--brand); margin: 0; } .eqline .pick + .eqrow { padding-left: 14px; }
+.bulkbar { position: sticky; bottom: 16px; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px auto 0; width: fit-content; max-width: 100%; box-sizing: border-box;
+  padding: 10px 10px 10px 18px; background: var(--ink); color: var(--surface); border-radius: 14px; box-shadow: 0 12px 32px rgba(16, 24, 40, .3); }
+.bulkbar b { margin-right: 6px; } .bulkbar .btn { min-height: 40px; } .bulkbar .btn:not(.light):not(.warnb) { background: rgba(255,255,255,.12); color: inherit; border-color: transparent; }
+.bulkbar .btn.light { background: var(--surface); color: var(--ink); } .bulkbar .btn.warnb { background: rgba(255,255,255,.12); color: #FECDCA; border-color: transparent; }
+.bulkbar .iconbtn { color: inherit; background: transparent; border: 0; } .bulkbar select { min-width: 220px; }
+.toast.withundo { display: flex; align-items: center; gap: 14px; } .toast button { border: 0; border-radius: 8px; padding: 6px 12px; font: inherit; font-weight: 700; background: rgba(255,255,255,.16); color: inherit; cursor: pointer; }
 .statcard { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; border-radius: 14px; background: var(--surface-2); margin-bottom: 18px; }
 .statcard .lbl { font-size: 13px; font-weight: 700; } .statcard b { font-size: 19px; } .statcard > span:not(.lbl) { font-size: 14.5px; color: var(--ink-2, var(--ink)); }
 .statcard.ok { background: var(--ok-bg); } .statcard.ok .lbl { color: var(--ok); } .statcard.info { background: var(--brand-soft); } .statcard.info .lbl { color: var(--brand-text); }
@@ -1662,7 +1671,7 @@ const S = {
 };
 window.addEventListener("hashchange", () => { const d = parseHash(); const r = d.route; if (d.open || d.org) DEEP = d; if (r) { S.route = r; S.drawer = null; S.navOpen = false; S.pop = null; render(); window.scrollTo(0, 0); } });
 let toastT;
-function toast(text) { S.toast = text; renderLayer(); clearTimeout(toastT); toastT = setTimeout(() => { S.toast = null; renderLayer(); }, 2600); }
+function toast(text, undo) { S.toast = text; S.undo = undo || null; renderLayer(); clearTimeout(toastT); toastT = setTimeout(() => { S.toast = null; S.undo = null; renderLayer(); }, undo ? 9000 : 2600); }
 
 /* =====================================================================
    Rendering
@@ -1865,7 +1874,7 @@ document.addEventListener("keydown", (e) => {
 function renderLayer() {
   let h = "";
   if (S.drawer) h += `<div class="scrim" data-act="close"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dh">${DRAWERS[S.drawer.kind](S.drawer.id)}</aside>`;
-  if (S.toast) h += `<div class="toast" role="status">${esc(S.toast)}</div>`;
+  if (S.toast) h += `<div class="toast ${S.undo ? "withundo" : ""}" role="status">${esc(S.toast)}${S.undo ? `<button data-act="undo">Undo</button>` : ""}</div>`;
   $("#layer").innerHTML = h;
   hydratePhotos();
 }
@@ -1987,6 +1996,28 @@ function eqChips(x) {
     x.problem && `<span class="chip ${x.problem.blocks ? "bad" : "warn"}">${ic("wrench")}${esc(x.problem.reason)}</span>`,
     x.loan && `<span class="chip info">On loan · ${esc(contractName(x.loan.to))}</span>`].filter(Boolean).join("");
 }
+/* ---- Select several (redesign stage 5): tick items, then act on all of them at once; every change can be undone. ---- */
+const canBulk = () => has("equipment") || has("status");
+function bulkBar() {
+  const ids = [...(S.sel || [])].filter((id) => eqOf(id)); if (!ids.length) return "";
+  const n = ids.length, cats = DB.categories, cons = DB.contracts?.length ? contractTree() : [];
+  const pick = S.bulk || "";
+  return `<div class="bulkbar" role="toolbar" aria-label="${n} selected"><b>${n} selected</b>
+    ${pick === "cat" ? `<select class="field" id="bulkCat" aria-label="New category"><option value="">Move to category…</option>${cats.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select><button class="btn sm" data-act="bulkPick" data-k="">Cancel</button>`
+    : pick === "contract" ? `<select class="field" id="bulkContract" aria-label="New ${esc(CTERM().one.toLowerCase())}"><option value="">Move to ${esc(CTERM().one.toLowerCase())}…</option>${canCompany() ? `<option value="-">Whole company</option>` : ""}${cons.map((c) => `<option value="${c.id}">${"\u2003".repeat(c.depth)}${esc(c.name)}</option>`).join("")}</select><button class="btn sm" data-act="bulkPick" data-k="">Cancel</button>`
+    : `${has("equipment") ? `<button class="btn sm light" data-act="bulkLabels">Print labels</button><button class="btn sm" data-act="bulkPick" data-k="cat">Change category</button>` : ""}
+       ${has("equipment") && cons.length ? `<button class="btn sm" data-act="bulkPick" data-k="contract">Move to ${esc(CTERM().one.toLowerCase())}</button>` : ""}
+       ${has("status") || has("equipment") ? `<button class="btn sm" data-act="bulkStatus" data-s="maintenance">Take out of service</button><button class="btn sm" data-act="bulkStatus" data-s="available">Back in service</button>` : ""}
+       ${has("equipment") ? `<button class="btn sm warnb" data-act="bulkStatus" data-s="retired">Retire</button>` : ""}`}
+    <button class="iconbtn" data-act="bulkClear" aria-label="Clear selection">${ic("x")}</button></div>`;
+}
+// Change several items' category or contract, keeping everything else as it is.
+function eqPatch(id, patch) {
+  const x = eqOf(id);
+  return api.saveEquipment(id, { name: x.name, cat: x.cat, asset: x.asset || "", notes: x.notes || "", barcode: x.barcode || "", tag: x.tag || "", ...patch });
+}
+// What each status change undoes to: the status it had before (a checked-out item goes back to checked out).
+const undoStatus = (q) => q.status === "checked_out" ? "available" : q.status;
 function vEquipment() {
   const f = S.f; const all = api.equipment();
   const q = f.eqSearch.trim().toLowerCase();
@@ -2026,11 +2057,12 @@ function vEquipment() {
           ${warn.map(([c, l, s]) => `<span class="chip ${s}">${c} ${l}${c > 1 && l === "problem" ? "s" : ""}</span>`).join("")}
           <span class="bar" aria-hidden="true"><span style="width:${its.length ? Math.round(out / its.length * 100) : 0}%"></span></span>
           <span class="cnt">${avail} available · ${out} out</span>${ic("chevDown")}</button>
-        ${isOpen ? `<div class="eqrows">${its.map((x) => `<button class="eqrow" data-open="equipment:${x.id}">
+        ${isOpen ? `<div class="eqrows">${its.map((x) => `<div class="eqline ${S.sel?.has(x.id) ? "picked" : ""}">${canBulk() ? `<label class="pick"><input type="checkbox" data-sel="${x.id}" ${S.sel?.has(x.id) ? "checked" : ""} aria-label="Select ${esc(x.name)}"></label>` : ""}<button class="eqrow" data-open="equipment:${x.id}">
           <span class="nm"><b>${esc(x.name)}</b><span class="sub"><span class="mono">${esc(x.asset)}</span>${x.contract ? ` · ${esc(contractName(x.contract))}` : ""}</span></span>
           <span class="wh">${eqWhere(x)}</span>
-          <span class="st">${eqChips(x)}</span></button>`).join("")}</div>` : ""}
+          <span class="st">${eqChips(x)}</span></button></div>`).join("")}</div>` : ""}
       </section>`; }).join("")}
+    ${bulkBar()}
     ${rows.length ? "" : `<section class="panel"><div class="empty">${all.length ? "Nothing matches. Try another filter or search." : "No equipment yet. Use Add equipment, or import the list you already keep."}</div></section>`}`;
 }
 
@@ -3160,6 +3192,14 @@ document.addEventListener("click", async (e) => {
   if (a === "editName") { S.ready = false; S.drawer = null; AUTH.err = ""; AUTH.view = "name"; return renderAuth(); }
   if (a === "close") { S.drawer = null; S.confirm = null; S.formErr = null; S.formRole = null; S.formAccess = null; S.formPos = null; return renderLayer(); }
   if (a === "empMoreActs") { S.empMoreActs = S.empMoreActs === D?.id ? null : D?.id; return renderLayer(); }
+  if (a === "undo") { const u = S.undo; S.undo = null; if (u) { u(); toast("Undone"); render(); } return; }
+  if (a === "bulkClear") { S.sel = new Set(); S.bulk = null; return render(); }
+  if (a === "bulkPick") { S.bulk = t.dataset.k || null; render(); $(".bulkbar select")?.focus(); return; }
+  if (a === "bulkLabels") { const ids = new Set(S.sel); S.lab = labDefaults("equipment"); S.lab.off = new Set(DB.equipment.map((q) => q.id).filter((id) => !ids.has(id))); location.hash = "labels"; return; }
+  if (a === "bulkStatus") { const ids = [...S.sel].filter((id) => eqOf(id)), st = t.dataset.s, was = ids.map((id) => [id, undoStatus(eqOf(id))]);
+    ids.forEach((id) => api.setStatus(id, st)); S.sel = new Set();
+    toast(`${ids.length} item${ids.length === 1 ? "" : "s"} ${{ maintenance: "taken out of service", available: "back in service", retired: "retired" }[st]}`, () => was.forEach(([id, w]) => api.setStatus(id, w)));
+    return render(); }
   if (a === "eqMoreActs") { S.eqMoreActs = S.eqMoreActs === D?.id ? null : D?.id; return renderLayer(); }
   if (a === "empMore") { S.pop = S.pop === "empMore" ? null : "empMore"; render(); if (S.pop) $(".head .addpop [role=menuitem]")?.focus(); return; }
   if (a === "eqMore") { S.pop = S.pop === "eqMore" ? null : "eqMore"; render(); if (S.pop) $(".head .addpop [role=menuitem]")?.focus(); return; }
@@ -3206,8 +3246,9 @@ document.addEventListener("click", async (e) => {
   if (a === "askDeactivate") { S.confirm = "deactivate"; return renderLayer(); }
   if (a === "askRevoke") { S.confirm = "revoke"; return renderLayer(); }
   if (a === "noConfirm") { S.confirm = null; return renderLayer(); }
-  if (a === "doStatus") { api.setStatus(D.id, t.dataset.s); S.confirm = null; toast({ lost: "Marked lost", maintenance: "Sent to maintenance", available: "Back in service" }[t.dataset.s]); return render(); }
-  if (a === "doActive") { const ar = api.setActive(D.id, t.dataset.v === "1"); S.confirm = null; if (ar && ar.ok === false) { toast(ar.error); return render(); } toast(t.dataset.v === "1" ? "Reactivated" : "Deactivated. Their badge no longer works."); return render(); }
+  if (a === "doStatus") { const was = undoStatus(eqOf(D.id)), id0 = D.id; api.setStatus(D.id, t.dataset.s); S.confirm = null;
+    toast({ lost: "Marked lost", maintenance: "Taken out of service", available: "Back in service", retired: "Retired" }[t.dataset.s] || "Saved", () => { api.setStatus(id0, was); }); return render(); }
+  if (a === "doActive") { const ar = api.setActive(D.id, t.dataset.v === "1"); S.confirm = null; if (ar && ar.ok === false) { toast(ar.error); return render(); } const id0 = D.id, on = t.dataset.v === "1"; toast(on ? "Reactivated" : "Deactivated. Their badge no longer works.", () => api.setActive(id0, !on)); return render(); }
   if (a === "doRevoke") { api.revokeStation(D.id); S.confirm = null; toast("Station disconnected"); return render(); }
   if (a === "askRemoveStation") { S.confirm = "remove"; return renderLayer(); }
   if (a === "doRemoveStation") { const nm = DB.stations.find((x) => x.id === D.id)?.name || "Station"; api.removeStation(D.id); S.confirm = null; S.drawer = null; toast(nm + " removed"); return render(); }
@@ -3235,6 +3276,13 @@ document.addEventListener("input", (e) => {
 document.addEventListener("change", (e) => {
   const t = e.target;
   if (t.id === "viewSel") { S.view = t.value || null; try { localStorage.setItem("sp.view." + (DB.org.id || "demo"), S.view || ""); } catch {} S.drawer = null; return render(); }
+  if (t.dataset.sel) { S.sel ||= new Set(); if (t.checked) S.sel.add(t.dataset.sel); else S.sel.delete(t.dataset.sel); return render(); }
+  if (t.id === "bulkCat" || t.id === "bulkContract") { if (!t.value) return;
+    const ids = [...S.sel].filter((id) => eqOf(id)), isCat = t.id === "bulkCat", key = isCat ? "cat" : "contract", val = isCat ? t.value : t.value === "-" ? null : t.value;
+    const was = ids.map((id) => [id, eqOf(id)[key] ?? null]), bad = ids.map((id) => eqPatch(id, { [key]: val })).find((r) => !r.ok);
+    S.sel = new Set(); S.bulk = null;
+    toast(bad ? bad.error : `${ids.length} item${ids.length === 1 ? "" : "s"} moved to ${isCat ? catOf(val)?.name : val ? contractName(val) : "the whole company"}`, bad ? null : () => was.forEach(([id, w]) => eqPatch(id, { [key]: w })));
+    return render(); }
   if (t.id === "shiftsUnused") { S.f.shiftsUnused = t.checked; return render(); }
   if (t.id === "empInactive") { S.f.empInactive = t.checked; return render(); }
   if (t.id === "switchOrg") { S.drawer = null; return openCompany(t.value); }

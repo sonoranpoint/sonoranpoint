@@ -241,8 +241,11 @@ See README.md for the full product description.
   words (`eqStatusWord`). `exactMatch(q)` matches barcode, asset tag, NFC tag, employee # in full (`scanKey` strips punctuation); Enter opens
   it. `/` focuses search; arrow keys move through results. A USB scanner outside any text box (keys < 60 ms apart + Enter, `scanBuf`) opens
   the match or toasts "Nothing has the code …". Tests: `dashboard10.js`.
-- Next: select several + undo;
-  shift handoff; empty states/hints; same four statuses everywhere; phone layout.
+- Stage 5 (done): Equipment rows are `.eqline` = tick box (`data-sel`, `S.sel`, when `canBulk()`) + `.eqrow`; `bulkBar()` (sticky
+  bottom): Print labels, Change category (`#bulkCat`), Move to contract (`#bulkContract`), Take out of service / Back in service / Retire
+  (`bulkStatus`). `eqPatch` saves through `api.saveEquipment`. `toast(text, undo)` keeps `S.undo` for 9 s and shows Undo (act `undo`);
+  status changes, bulk changes and deactivating offer it. Tests: `dashboard11.js`.
+- Next: shift handoff; empty states/hints; same four statuses everywhere; phone layout.
 
 ## Dashboard sidebar
 - Dark blue with the company's light logo (`organizations.logo_dark_url`, migration 22) when they have one; otherwise `.side.light`
