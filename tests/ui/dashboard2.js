@@ -89,7 +89,7 @@ const drawer = () => doc.querySelector(".drawer")?.textContent.replace(/\s+/g, "
   const va = doc.querySelector("#viewAs"); va.value = "viewer"; va.dispatchEvent(new dom.window.Event("change", { bubbles: true })); await sleep(20);
   check(!/Team access/.test(doc.querySelector(".snav").textContent) && E("S.route") === "overview", "View only: no Team access page");
   await go("equipment"); check(!doc.querySelector('[data-act="newEq"]'), "View only: no Add equipment");
-  await click('[data-open^="equipment:"]'); check(!/Mark lost|Edit details|Limits for this item/.test(drawer()), "View only: item panel has no actions"); await click('.drawer [data-act="close"]');
+  E("eqKeepOpen(new Set(DB.categories.map(c => c.id))); render()"); await click('[data-open^="equipment:"]'); check(!/Mark lost|Edit details|Limits for this item/.test(drawer()), "View only: item panel has no actions"); await click('.drawer [data-act="close"]');
   await go("settings"); check(doc.querySelector("fieldset").disabled && /Ask a manager or admin/.test(doc.body.textContent), "View only: settings are read-only");
   await go("alerts"); check(!doc.querySelector('[data-act="ackStart"]'), "View only: can't mark alerts seen");
   va.value = "supervisor"; doc.querySelector("#viewAs").value = "supervisor"; doc.querySelector("#viewAs").dispatchEvent(new dom.window.Event("change", { bubbles: true })); await sleep(20);
@@ -104,7 +104,7 @@ const drawer = () => doc.querySelector(".drawer")?.textContent.replace(/\s+/g, "
   { const v = doc.querySelector("#viewAs"); v.value = "supervisor"; v.dispatchEvent(new dom.window.Event("change", { bubbles: true })); await sleep(20); }
   await go("employees");
   await go("equipment"); check(!doc.querySelector('[data-act="newEq"]'), "Supervisor: can't add equipment");
-  await click('[data-open^="equipment:"]'); check(/Mark lost/.test(drawer()) && !/Limits for this item/.test(drawer()), "Supervisor: can mark lost, can't change limits");
+  E("eqKeepOpen(new Set(DB.categories.map(c => c.id))); render()"); await click('[data-open^="equipment:"]'); check(/Mark lost/.test(drawer()) && !/Limits for this item/.test(drawer()), "Supervisor: can mark lost, can't change limits");
   check(errors.length === 0, "no script errors " + errors.join(";"));
   process.exit();
 })();

@@ -639,6 +639,26 @@ button.ev { width: 100%; background: none; border-left: 0; border-right: 0; bord
 }
 @media (prefers-reduced-motion: reduce) { .side { transition: none; } }
 /* Redesign 2026-12: section tabs, Add menu, Home */
+.statcard { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; border-radius: 14px; background: var(--surface-2); margin-bottom: 18px; }
+.statcard .lbl { font-size: 13px; font-weight: 700; } .statcard b { font-size: 19px; } .statcard > span:not(.lbl) { font-size: 14.5px; color: var(--ink-2, var(--ink)); }
+.statcard.ok { background: var(--ok-bg); } .statcard.ok .lbl { color: var(--ok); } .statcard.info { background: var(--brand-soft); } .statcard.info .lbl { color: var(--brand-text); }
+.statcard.bad { background: var(--bad-bg); } .statcard.bad .lbl { color: var(--bad); } .statcard.warn { background: var(--warn-bg); } .statcard.warn .lbl { color: var(--warn); }
+.statcard .link { font-size: inherit; font-weight: 700; }
+.morebtn { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 0; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; font-weight: 700; color: var(--ink); cursor: pointer; text-align: left; }
+.morebtn svg { width: 18px; height: 18px; transition: transform .15s; } .morebtn[aria-expanded=true] svg { transform: rotate(180deg); }
+.morebtn span { font-weight: 400; color: var(--muted); font-size: 13px; margin-left: 4px; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; } .pill { min-height: 40px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line-2, var(--line)); background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.pill span { color: var(--muted); font-weight: 500; } .pill.on { background: var(--ink); border-color: var(--ink); color: var(--surface); } .pill.on span { color: inherit; opacity: .8; } .pill svg { width: 14px; height: 14px; }
+.eqgroup { padding: 0; overflow: hidden; margin: 0 0 10px !important; }
+.eqhead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; width: 100%; padding: 16px 20px; border: 0; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.eqhead:hover { background: var(--surface-2); } .eqhead .nm { flex: 1 1 160px; font-weight: 700; font-size: 17px; } .eqhead .n { color: var(--muted); font-weight: 500; }
+.eqhead .bar { flex: 0 1 180px; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; } .eqhead .bar span { display: block; height: 100%; background: var(--brand); }
+.eqhead .cnt { font-size: 13.5px; color: var(--muted); min-width: 140px; } .eqhead > svg { width: 18px; height: 18px; color: var(--muted); transition: transform .15s; } .eqgroup.open .eqhead > svg { transform: rotate(180deg); }
+.eqrow { display: grid; grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; width: 100%; padding: 12px 20px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.eqrow:hover { background: var(--surface-2); } .eqrow .nm b { display: block; } .eqrow .sub { display: block; color: var(--muted); font-size: 12.5px; }
+.eqrow .wh { font-size: 14.5px; } .eqrow .okt { color: var(--ok); font-weight: 600; } .eqrow .st { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+@media (max-width: 720px) { .eqrow { grid-template-columns: minmax(0, 1fr); } .eqrow .st { justify-content: flex-start; } .eqhead .bar { display: none; } }
+@media (prefers-reduced-motion: reduce) { .eqhead > svg { transition: none; } }
 .sectabs { display: flex; gap: 26px; border-bottom: 1px solid var(--line); margin: 0 0 20px; overflow-x: auto; }
 .sectabs a { padding: 10px 0 12px; border-bottom: 3px solid transparent; color: var(--muted); font-weight: 600; font-size: 15px; text-decoration: none; white-space: nowrap; }
 .sectabs a:hover { color: var(--ink); } .sectabs a.on { color: var(--ink); border-bottom-color: var(--brand); font-weight: 700; }
@@ -1587,7 +1607,7 @@ function statusChip(q) {
 }
 function statusChip0(q) {
   if (q.status === "lost") return `<span class="chip bad">Lost</span>`;
-  if (q.status === "maintenance") return `<span class="chip quiet">Maintenance</span>`;
+  if (q.status === "maintenance") return `<span class="chip quiet">Out of service</span>`;
   if (q.status === "retired") return `<span class="chip quiet">Retired</span>`;
   if (q.is_overdue) return `<span class="chip bad">Overdue</span>`;
   if (q.is_extended) return `<span class="chip warn">Out ${dur(q.hours_out)}</span>`;
@@ -1897,32 +1917,69 @@ function feedRow(a) {
 }
 
 /* ---------------- Equipment ---------------- */
+// Equipment, grouped by category (redesign stage 2). Three filters; older links can still ask for one status (shown as a chip to clear).
+const EQ_ATTN = (x) => x.is_overdue || x.is_extended || x.status === "lost" || x.status === "maintenance" || !!x.problem;
+const EQ_ONE = { overdue: "Overdue", extended: "Out too long", available: "Available", lost: "Lost", maintenance: "Maintenance", problem: "Has a problem" };
+function eqOpenSet() { try { return new Set(JSON.parse(localStorage.getItem("sp.eqOpen") || "[]")); } catch { return new Set(); } }
+function eqKeepOpen(set) { try { localStorage.setItem("sp.eqOpen", JSON.stringify([...set])); } catch {} }
+function eqWhere(x) {
+  if (x.status === "lost") return `Lost${x.lost_at ? ` since ${esc(fmtWhen(x.lost_at))}` : ""}${x.holderName ? `, last with <b>${esc(x.holderName)}</b>` : ""}`;
+  if (x.holder) return `With <b>${esc(x.holderName || "someone")}</b> since ${esc(fmtWhen(x.out_at))}${x.due_at ? `, ${x.is_overdue ? "was due" : "due"} ${esc(fmtWhen(x.due_at))}` : ""}`;
+  if (x.status === "maintenance") return "Out of service";
+  if (x.status === "retired") return "Retired";
+  return `<span class="okt">Available</span>`;
+}
+// Only what the sentence beside it doesn't already say: overdue, out too long, a problem, a loan.
+function eqChips(x) {
+  return [x.is_overdue && `<span class="chip bad">Overdue</span>`, !x.is_overdue && x.is_extended && `<span class="chip warn">Out ${dur(x.hours_out)}</span>`,
+    x.problem && `<span class="chip ${x.problem.blocks ? "bad" : "warn"}">${ic("wrench")}${esc(x.problem.reason)}</span>`,
+    x.loan && `<span class="chip info">On loan · ${esc(contractName(x.loan.to))}</span>`].filter(Boolean).join("");
+}
 function vEquipment() {
   const f = S.f; const all = api.equipment();
   const q = f.eqSearch.trim().toLowerCase();
+  const isOut = (x) => x.holder && x.status !== "lost";
   const rows = all.filter((x) => (!f.eqCat || x.cat === f.eqCat) && (!f.eqContract || inBranch(x.contract, f.eqContract))
-    && (f.eqStatus === "all" || (f.eqStatus === "out" && x.holder && x.status !== "lost") || (f.eqStatus === "available" && x.status === "available")
+    && (f.eqStatus === "all" || (f.eqStatus === "out" && isOut(x)) || (f.eqStatus === "attention" && EQ_ATTN(x)) || (f.eqStatus === "available" && x.status === "available" && !x.holder)
         || (f.eqStatus === "overdue" && x.is_overdue) || (f.eqStatus === "extended" && x.is_extended) || (f.eqStatus === x.status && ["lost", "maintenance"].includes(x.status)) || (f.eqStatus === "problem" && x.problem) || (f.eqStatus === "loan" && x.loan))
-    && (!q || `${x.name} ${x.asset} ${x.holderName || ""} ${x.tag} ${x.barcode || ""}`.toLowerCase().includes(q)))
-    .sort((a, b) => (b.is_overdue - a.is_overdue) || (b.is_extended - a.is_extended) || a.name.localeCompare(b.name, undefined, { numeric: true }));
-  const seg = [["all", "All"], ["out", "Out"], ["overdue", "Overdue"], ["extended", "Out too long"], ["available", "Available"], ["lost", "Lost"], ["maintenance", "Maintenance"], ["problem", "Problems"], ...((DB.loans || []).some((l) => !l.ended_at) ? [["loan", "On loan"]] : [])];
+    && (!q || `${x.name} ${x.asset} ${x.holderName || ""} ${x.tag} ${x.barcode || ""} ${x.category}`.toLowerCase().includes(q)))
+    .sort((a, b) => (EQ_ATTN(b) - EQ_ATTN(a)) || (!!b.holder - !!a.holder) || a.name.localeCompare(b.name, undefined, { numeric: true }));
   S.eqRows = rows;
-  return head("Equipment", `${all.length} items · also addable at a station with a manager or admin fob`, `<span class="actions"><button class="btn" data-act="csvEquipment">${ic("download")}Download CSV</button>${has("equipment") ? `<button class="btn" data-act="labOpen" data-k="equipment">${ic("tag")}Print labels</button>` : ""}${has("equipment") ? `<a class="btn" href="#import-equipment">${ic("upload")}Import</a><button class="btn primary" data-act="newEq">Add equipment</button>` : ""}</span>`) + `
+  const inView0 = all.filter((x) => !f.eqContract || inBranch(x.contract, f.eqContract));
+  const nOut = inView0.filter(isOut).length, nAttn = inView0.filter(EQ_ATTN).length, loans = (DB.loans || []).some((l) => !l.ended_at);
+  const cats = [...DB.categories.map((c) => ({ id: c.id, name: c.name })), { id: null, name: "No category" }];
+  const groups = cats.map((c) => ({ ...c, items: rows.filter((x) => (x.cat || null) === c.id) })).filter((g) => g.items.length);
+  const filtering = !!q || f.eqStatus !== "all" || groups.length <= 2, open = eqOpenSet();
+  const chips = [["all", "Everything", inView0.length], ["out", "Checked out", nOut], ["attention", "Needs attention", nAttn], ...(loans ? [["loan", "On loan", inView0.filter((x) => x.loan).length]] : [])];
+  const more = [`<button role="menuitem" data-act="csvEquipment">${ic("download")}<span><b>Download a spreadsheet</b><small>Every item, as a CSV file</small></span></button>`,
+    has("equipment") && `<button role="menuitem" data-act="labOpen" data-k="equipment">${ic("tag")}<span><b>Print labels</b><small>Barcodes or QR codes</small></span></button>`,
+    has("equipment") && `<a role="menuitem" href="#import-equipment">${ic("upload")}<span><b>Import from a spreadsheet</b><small>Add many items at once</small></span></a>`].filter(Boolean);
+  const cats0 = new Set(all.map((x) => x.cat || null)).size;
+  return head("Equipment", `${all.length} item${all.length === 1 ? "" : "s"} in ${cats0} categor${cats0 === 1 ? "y" : "ies"}. ${nOut} checked out.`, `<span class="actions">
+      <span class="addwrap"><button class="btn" data-act="eqMore" aria-haspopup="true" aria-expanded="${S.pop === "eqMore"}">More ${ic("chevDown")}</button>
+        <div class="pop addpop" role="menu" ${S.pop === "eqMore" ? "" : "hidden"}>${more.join("")}</div></span>
+      ${has("equipment") ? `<button class="btn primary" data-act="newEq">${ic("plus")}Add equipment</button>` : ""}</span>`) + `
     <div class="filters">
-      <input class="field" id="eqSearch" type="search" aria-label="Search equipment" placeholder="Search name, asset tag, barcode or person" value="${esc(f.eqSearch)}" data-f="eqSearch">
-      <select class="field" id="eqCat" aria-label="Category" data-f="eqCat"><option value="">All categories</option>${DB.categories.map((c) => `<option value="${c.id}" ${f.eqCat === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
+      <input class="field" id="eqSearch" type="search" aria-label="Search equipment" placeholder="Find by name, tag, barcode or person" value="${esc(f.eqSearch)}" data-f="eqSearch">
       ${DB.contracts?.length ? `<select class="field" id="eqContract" aria-label="${esc(CTERM().one)}" data-f="eqContract">${contractOptions(f.eqContract || "", `All ${CTERM().many.toLowerCase()}`, null, true)}</select>` : ""}
-      <div class="seg" role="group" aria-label="Status">${seg.map(([k, l]) => `<button class="${f.eqStatus === k ? "on" : ""}" data-seg="eqStatus:${k}">${l}</button>`).join("")}</div>
+      <div class="pills" role="group" aria-label="Show">${chips.map(([k, l, n]) => `<button class="pill ${f.eqStatus === k ? "on" : ""}" aria-pressed="${f.eqStatus === k}" data-seg="eqStatus:${k}">${l} <span>${n}</span></button>`).join("")}
+        ${EQ_ONE[f.eqStatus] ? `<button class="pill on" data-seg="eqStatus:all" aria-label="Clear filter: ${EQ_ONE[f.eqStatus]}">${EQ_ONE[f.eqStatus]} ${ic("x")}</button>` : ""}</div>
     </div>
-    <section class="panel"><div class="tablewrap"><table class="cardify">
-      <thead><tr><th>Item</th><th>Category</th><th>Status</th><th>With</th><th>Out since</th><th>Due</th><th>Time limit</th></tr></thead>
-      <tbody>${rows.map((x) => `<tr class="click" data-open="equipment:${x.id}" tabindex="0">
-        <td class="lead"><b>${esc(x.name)}</b><span class="sub"><span class="mono">${esc(x.asset)}</span>${x.contract ? ` · ${esc(contractName(x.contract))}` : ""}</span></td><td data-label="Category">${esc(x.category)}</td><td class="pin">${statusChip(x)}</td>
-        <td data-label="With">${x.holderName ? esc(x.holderName) : `<span class="muted">In the room</span>`}</td>
-        <td class="num ${x.holder ? "" : "empty-sm"}" data-label="Out since">${x.holder ? esc(fmtWhen(x.out_at)) : ""}</td>
-        <td class="num ${x.is_overdue ? "late" : ""} ${x.due_at && x.holder ? "" : "empty-sm"}" data-label="Due">${x.due_at && x.holder ? esc(fmtWhen(x.due_at)) : ""}</td>
-        <td data-label="Time limit">${esc(limitText(x.limit))}${x.mode !== "category" ? ` <span class="chip brand">item</span>` : ""}</td></tr>`).join("")}</tbody></table>
-      ${rows.length ? "" : `<div class="empty">No equipment matches these filters.</div>`}</div></section>`;
+    ${groups.map((g) => { const its = g.items, key = g.id || "none", isOpen = filtering || open.has(key);
+      const out = its.filter(isOut).length, avail = its.filter((x) => x.status === "available" && !x.holder).length;
+      const n = (fn) => its.filter(fn).length, warn = [[n((x) => x.is_overdue), "overdue", "bad"], [n((x) => x.status === "lost"), "lost", "bad"], [n((x) => x.problem), "problem", "warn"], [n((x) => x.status === "maintenance"), "out of service", "quiet"]].filter(([c]) => c);
+      return `<section class="eqgroup panel ${isOpen ? "open" : ""}" aria-label="${esc(g.name)}">
+        <button class="eqhead" data-act="eqGroup" data-k="${key}" aria-expanded="${isOpen}">
+          <span class="nm">${esc(g.name)} <span class="n">${its.length}</span></span>
+          ${warn.map(([c, l, s]) => `<span class="chip ${s}">${c} ${l}${c > 1 && l === "problem" ? "s" : ""}</span>`).join("")}
+          <span class="bar" aria-hidden="true"><span style="width:${its.length ? Math.round(out / its.length * 100) : 0}%"></span></span>
+          <span class="cnt">${avail} available · ${out} out</span>${ic("chevDown")}</button>
+        ${isOpen ? `<div class="eqrows">${its.map((x) => `<button class="eqrow" data-open="equipment:${x.id}">
+          <span class="nm"><b>${esc(x.name)}</b><span class="sub"><span class="mono">${esc(x.asset)}</span>${x.contract ? ` · ${esc(contractName(x.contract))}` : ""}</span></span>
+          <span class="wh">${eqWhere(x)}</span>
+          <span class="st">${eqChips(x)}</span></button>`).join("")}</div>` : ""}
+      </section>`; }).join("")}
+    ${rows.length ? "" : `<section class="panel"><div class="empty">${all.length ? "Nothing matches. Try another filter or search." : "No equipment yet. Use Add equipment, or import the list you already keep."}</div></section>`}`;
 }
 
 /* ---------------- Employees ---------------- */
@@ -2702,32 +2759,33 @@ const VIEWS = { vehicles: vVehicles, overview: vOverview, equipment: vEquipment,
 function drawerHead(title, sub, extra = "") {
   return `<div class="drawer-h"><div><h2 id="dh">${title}</h2>${sub ? `<p>${sub}</p>` : ""}${extra}</div><button class="iconbtn xclose" data-act="close" aria-label="Close" title="Close">${ic("x")}</button></div>`;
 }
+// One item, everything in one place (redesign stage 2): where it is now, problems, details, history; less-used actions under "More actions".
+function eqStateCard(x) {
+  const k = x.status === "lost" ? ["bad", "Lost"] : x.status === "maintenance" ? ["quiet", "Out of service"] : x.status === "retired" ? ["quiet", "Retired"]
+    : x.is_overdue ? ["bad", "Overdue"] : x.is_extended ? ["warn", `Out ${dur(x.hours_out)}`] : x.holder ? ["info", "Checked out"] : ["ok", "Available"];
+  const who = x.holderName ? `<button class="link" data-open="employee:${x.holder}">${esc(x.holderName)}</button>` : "";
+  const big = x.status === "lost" ? (who ? `Last with ${who}` : "Not seen since it was marked lost") : x.status === "retired" ? "Removed from use"
+    : x.holder ? `With ${who}` : x.status === "maintenance" ? "Can't be checked out until it's back in service" : "In the room, ready to check out";
+  const small = x.holder && x.status !== "lost" ? `Since ${esc(fmtWhen(x.out_at))} (${dur(x.hours_out)}).${x.due_at ? ` ${x.is_overdue ? "Was due" : "Due back by"} ${esc(fmtWhen(x.due_at))}.` : ""}`
+    : x.status === "lost" && x.lost_at ? `Marked lost ${esc(fmtWhen(x.lost_at))}. Tapping it at a station brings it back.` : "";
+  return `<div class="statcard ${k[0]}"><span class="lbl">${k[1]}</span><b>${big}</b>${small ? `<span>${small}</span>` : ""}
+    ${x.loan ? `<span>On loan to <b>${esc(contractName(x.loan.to))}</b> since ${esc(fmtWhen(x.loan.at))}.</span>` : ""}</div>`;
+}
 function dEquipment(id) {
   const x = api.equipment().find((q) => q.id === id); if (!x) return drawerHead("Not found");
   const hist = api.activity().filter((a) => a.eq === id).slice(0, 30);
-  const c = S.confirm;
-  return drawerHead(esc(x.name), `${esc(x.category)} · <span class="mono">${esc(x.asset)}</span>`, `<div style="margin-top:8px">${statusChip(x)}</div>`) + `<div class="drawer-b">
-    <div class="sect"><dl class="kv">
-      <dt>With</dt><dd>${x.holderName ? `<button class="link" data-open="employee:${x.holder}">${esc(x.holderName)}</button>` : "In the room"}</dd>
-      ${x.holder ? `<dt>Out since</dt><dd>${esc(fmtWhen(x.out_at))} (${dur(x.hours_out)})</dd>` : ""}
-      ${x.holder && x.due_at ? `<dt>Due</dt><dd class="${x.is_overdue ? "late" : ""}">${esc(fmtWhen(x.due_at))}</dd>` : ""}
-      <dt>Time limit</dt><dd>${esc(limitText(x.limit))}${x.mode === "category" ? ` <span class="muted">(from ${esc(x.category)})</span>` : ""}</dd>
-      <dt>Out-too-long alert</dt><dd>${x.extended_hours != null ? x.extended_hours + " h" : "Off"}</dd>
-      <dt>Tag</dt><dd class="mono">${realTag(x.tag) ? esc(fmtUid(x.tag)) : `<span class="muted" style="font-family:var(--body)">${x.barcode ? "No NFC tag (uses its barcode)" : "Not tagged yet"}</span>`}</dd>${x.barcode ? `<dt>Barcode</dt><dd class="mono">${esc(x.barcode)}</dd>` : ""}${x.notes ? `<dt>Notes</dt><dd>${esc(x.notes)}</dd>` : ""}
-      ${DB.contracts?.length ? `<dt>Belongs to</dt><dd>${esc(contractName(x.contract) || "Whole company")}</dd>` : ""}
-      ${x.checklist ? (() => { const st = vehicleState(x); return `<dt>Inspections</dt><dd>${esc(checklistOf(x.checklist)?.name || "Checklist")}<span class="muted" style="display:block;font-size:13px">Pre-shift ${st.pre_today ? esc(fmtWhen(st.pre.at)) : "not today"} · post-shift ${st.post_today ? esc(fmtWhen(st.post.at)) : "not today"}</span>${st.flags.length ? `<span style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${vflags(st)}</span>` : ""}<a href="#vehicles" class="more" style="font-size:13px">All inspections</a></dd>`; })() : ""}</dl></div>
-    ${loanSect(x)}
-    ${has("equipment") ? `<div class="actions"><button class="btn" data-act="editEq">Edit details</button></div>` : ""}
-    ${problemsSect(x)}
-    ${(has("status") || has("equipment")) ? `<div class="sect"><h3>Status</h3>
+  const c = S.confirm, canStatus = has("status") || has("equipment"), moreOpen = S.eqMoreActs === id || !!c;
+  const more = [loanSect(x),
+    canStatus ? `<div class="sect"><h3>Status</h3>
       ${c === "lost" ? `<div class="confirm">Mark ${esc(x.name)} lost? Its alerts close, and whoever finds it can tap it at a station to return it.
           <button class="btn sm danger" data-act="doStatus" data-s="lost">Mark lost</button><button class="btn sm" data-act="noConfirm">Cancel</button></div>`
       : `<div class="actions">
         ${x.status !== "lost" ? `<button class="btn danger" data-act="askLost">Mark lost</button>` : ""}
-        ${x.status !== "maintenance" ? `<button class="btn" data-act="doStatus" data-s="maintenance">Send to maintenance</button>` : ""}
+        ${x.status !== "maintenance" ? `<button class="btn" data-act="doStatus" data-s="maintenance">Take out of service</button>` : ""}
         ${["lost", "maintenance", "retired"].includes(x.status) ? `<button class="btn primary" data-act="doStatus" data-s="available">Back in service</button>` : ""}
-        ${has("equipment") && x.status !== "retired" ? `<button class="btn" data-act="doStatus" data-s="retired">Retire</button>` : ""}</div>`}</div>` : ""}
-    ${has("equipment") ? `<div class="sect"><h3>Limits for this item</h3><form class="inline-form" data-form="limits:${x.id}">
+        ${has("equipment") && x.status !== "retired" ? `<button class="btn" data-act="doStatus" data-s="retired">Retire</button>` : ""}</div>
+        ${has("equipment") && x.status !== "retired" ? `<p class="muted" style="margin:8px 0 0;font-size:13px">Retiring removes it from use. It stops working at stations, and its history is kept.</p>` : ""}`}</div>` : "",
+    has("equipment") ? `<div class="sect"><h3>Limits for this item</h3><form class="inline-form" data-form="limits:${x.id}">
       <select class="field" name="mode" aria-label="Time limit for this item" style="flex-basis:100%">
         <option value="category" ${x.mode === "category" ? "selected" : ""}>Follow ${esc(x.category)} (${esc(limitText(limitOf({ ...x, mode: "category" })))})</option>
         <option value="hours" ${x.mode === "hours" ? "selected" : ""}>Own number of hours</option>
@@ -2736,7 +2794,19 @@ function dEquipment(id) {
       <input class="field" name="hours" type="number" min="0.5" max="72" step="0.5" aria-label="Hours" placeholder="Hours" value="${x.mode !== "category" && x.hours != null ? x.hours : ""}" style="max-width:110px">
       <input class="field" name="ext" type="number" min="1" max="72" step="0.5" aria-label="Out-too-long hours" placeholder="Alert after (h)" value="${x.extended ?? ""}" style="max-width:150px">
       <button class="btn primary">Save</button></form>
-      <p class="muted" style="margin:8px 0 0;font-size:13px">Applies from the next checkout. Leave "Alert after" blank to use the category or company setting.</p></div>` : ""}
+      <p class="muted" style="margin:8px 0 0;font-size:13px">Applies from the next checkout. Leave "Alert after" blank to use the category or company setting.</p></div>` : ""].filter(Boolean).join("");
+  return drawerHead(esc(x.name), `${esc(x.category)} · <span class="mono">${esc(x.asset)}</span>${DB.contracts?.length && x.contract ? ` · ${esc(contractName(x.contract))}` : ""}`) + `<div class="drawer-b">
+    ${eqStateCard(x)}
+    ${problemsSect(x)}
+    ${has("equipment") ? `<div class="actions"><button class="btn" data-act="editEq">Edit details</button></div>` : ""}
+    <div class="sect"><h3>Details</h3><dl class="kv">
+      <dt>Can be out for</dt><dd>${esc(limitText(x.limit))}${x.mode === "category" ? ` <span class="muted">(same as all ${esc(x.category)})</span>` : ""}</dd>
+      <dt>Out-too-long alert</dt><dd>${x.extended_hours != null ? x.extended_hours + " h" : "Off"}</dd>
+      <dt>Tag</dt><dd class="mono">${realTag(x.tag) ? esc(fmtUid(x.tag)) : `<span class="muted" style="font-family:var(--body)">${x.barcode ? "No NFC tag (uses its barcode)" : "Not tagged yet"}</span>`}</dd>${x.barcode ? `<dt>Barcode</dt><dd class="mono">${esc(x.barcode)}</dd>` : ""}${x.notes ? `<dt>Notes</dt><dd>${esc(x.notes)}</dd>` : ""}
+      ${DB.contracts?.length ? `<dt>Belongs to</dt><dd>${esc(contractName(x.contract) || "Whole company")}</dd>` : ""}
+      ${x.checklist ? (() => { const st = vehicleState(x); return `<dt>Inspections</dt><dd>${esc(checklistOf(x.checklist)?.name || "Checklist")}<span class="muted" style="display:block;font-size:13px">Pre-shift ${st.pre_today ? esc(fmtWhen(st.pre.at)) : "not today"} · post-shift ${st.post_today ? esc(fmtWhen(st.post.at)) : "not today"}</span>${st.flags.length ? `<span style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${vflags(st)}</span>` : ""}<a href="#vehicles" class="more" style="font-size:13px">All inspections</a></dd>`; })() : ""}</dl></div>
+    ${more ? `<div class="sect moresect"><button class="morebtn" data-act="eqMoreActs" aria-expanded="${moreOpen}">${ic("chevDown")}More actions<span>${[DB.contracts?.length && x.contract ? "lend" : "", canStatus ? "mark lost, out of service, retire" : "", has("equipment") ? "time limit" : ""].filter(Boolean).join(", ")}</span></button>
+      <div class="moreacts" ${moreOpen ? "" : "hidden"}>${more}</div></div>` : ""}
     <div class="sect"><h3>History</h3>${hist.length ? `<div class="hist">${hist.map((a) => `<div class="${a.action === "checkin" ? "in" : ""} ${a.flags.length ? "flag" : ""}">
         <time>${esc(fmtWhen(a.at))} · ${esc(a.place)}</time><b>${esc(a.by)}</b> ${esc(a.description.charAt(0).toLowerCase() + a.description.slice(1))}${a.flags.includes("returned_after_extended") ? " (late)" : ""}${a.flags.includes("reported_problem") ? " (had a reported problem)" : ""}${a.flags.includes("on_loan") ? " (on loan)" : ""}</div>`).join("")}</div>` : `<p class="muted">No checkouts yet.</p>`}</div>
   </div>`;
@@ -3009,6 +3079,9 @@ document.addEventListener("click", async (e) => {
   if (a === "skipPass") return openCompany(L.org);
   if (a === "editName") { S.ready = false; S.drawer = null; AUTH.err = ""; AUTH.view = "name"; return renderAuth(); }
   if (a === "close") { S.drawer = null; S.confirm = null; S.formErr = null; S.formRole = null; S.formAccess = null; S.formPos = null; return renderLayer(); }
+  if (a === "eqMoreActs") { S.eqMoreActs = S.eqMoreActs === D?.id ? null : D?.id; return renderLayer(); }
+  if (a === "eqMore") { S.pop = S.pop === "eqMore" ? null : "eqMore"; render(); if (S.pop) $(".head .addpop [role=menuitem]")?.focus(); return; }
+  if (a === "eqGroup") { const set = eqOpenSet(), k = t.dataset.k; if (set.has(k)) set.delete(k); else set.add(k); eqKeepOpen(set); return render(); }
   if (a === "addMenu") { S.pop = S.pop === "add" ? null : "add"; render(); if (S.pop) $(".addpop [role=menuitem]")?.focus(); return; }
   if (a === "addStationGo") { S.pop = null; S.f.newStation = { code: null }; location.hash = "#stations"; if (S.route === "stations") render(); setTimeout(() => $('[data-form="station"] input')?.focus(), 50); return; }
   if (a === "newEq") { S.formErr = null; return openDrawer("eqForm", ""); }

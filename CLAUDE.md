@@ -227,7 +227,13 @@ See README.md for the full product description.
   "Needs attention" (`attentionItems()`, also the Home menu badge = not marked seen) with a label chip + Open, "Checked out" by
   person, "Today" (checkouts/returns/vehicle checks + recent taps + last shift). Tests wait for `.wrap [data-act=…]` since the
   Add menu has the same buttons.
-- Next: Equipment grouped by category + item side panel; People list + panel; search (`/`, scans); select several + undo;
+- Stage 2 (done): Equipment (`vEquipment`) grouped by category (`.eqgroup`, folded unless filtering/searching or ≤2 groups; open ones
+  remembered in localStorage `sp.eqOpen` via `eqOpenSet`/`eqKeepOpen`, act `eqGroup`), filters Everything / Checked out / Needs attention
+  (`EQ_ATTN`) / On loan; old single-status values (lost, problem…) still work as a clearable chip (`EQ_ONE`). Rows `.eqrow` say where it is
+  (`eqWhere`) + only extra chips (`eqChips`). CSV/labels/import under "More" (`eqMore`). Item panel (`dEquipment`): `eqStateCard`, problems,
+  Edit details, Details, then "More actions" (`eqMoreActs`, `S.eqMoreActs`: loan, status, limits; kept in the DOM, hidden) above History.
+  Maintenance is shown as "Out of service".
+- Next: People list + panel; search (`/`, scans); select several + undo;
   shift handoff; empty states/hints; same four statuses everywhere; phone layout.
 
 ## Dashboard sidebar

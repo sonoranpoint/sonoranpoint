@@ -39,8 +39,9 @@ const change = async (el, v) => { if (typeof v === "boolean") el.checked = v; el
 
   await go("equipment");
   const sel = doc.querySelector("#eqContract"); sel.value = "bw"; sel.dispatchEvent(new dom.window.Event("input", { bubbles: true })); await sleep(20);
-  check([...doc.querySelectorAll("tbody tr")].length > 0 && E("S.eqRows.every(x => ['dbw','ubw'].includes(x.contract))"), "filter equipment by a group (includes everything under it)");
-  check(/Delta BW/.test(doc.querySelector("tbody").textContent), "each item shows its contract");
+  check([...doc.querySelectorAll(".eqgroup")].length > 0 && E("S.eqRows.length > 0 && S.eqRows.every(x => ['dbw','ubw'].includes(x.contract))"), "filter equipment by a group (includes everything under it)");
+  E("eqKeepOpen(new Set(DB.categories.map(c => c.id))); render()");
+  check(/Delta BW/.test(doc.querySelector(".eqrows").textContent), "each item shows its contract");
   E("S.f.eqContract = ''; render()");
   const vac = E("DB.equipment.find(q => q.name === 'Vacuum 01').id");
   E(`openDrawer('eqForm', '${vac}')`); await sleep(20);
@@ -57,9 +58,8 @@ const change = async (el, v) => { if (typeof v === "boolean") el.checked = v; el
   // Loans (BW back to not sharing)
   E("contractOf('bw').share = false");
   await go("equipment");
-  check(/On loan · Delta BW/.test(page()), "an item on loan shows who has it");
   await click('[data-seg="eqStatus:loan"]');
-  check(doc.querySelectorAll("tbody tr").length === 1, "filter to items on loan");
+  check(doc.querySelectorAll(".eqrow").length === 1 && /On loan · Delta BW/.test(page()), "filter to items on loan; it shows who has it");
   E("S.f.eqStatus = 'all'; render()");
   const b6 = E("DB.equipment.find(q => q.name === 'Battery 06').id");
   E(`openDrawer('equipment', '${b6}')`); await sleep(20);

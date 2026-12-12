@@ -36,7 +36,7 @@ const ORG = "00000000-0000-0000-0000-00000000d3e0";
   check(/Morgan Reyes/.test(P.text()) && /Admin/.test(P.text()) && /Sign out/.test(P.text()) && !/Demo data|Preview as/.test(P.text()), "rail shows the real person and role, no demo controls");
   P.go("equipment"); await P.until(() => /Radio/.test(P.text()));
   const nEq = Number(one(`select count(*) from equipment where org_id='${ORG}' and status <> 'retired'`));
-  check(P.doc.querySelectorAll("tbody tr").length === nEq, `equipment list = database (${nEq})`);
+  check(P.E("S.eqRows.length") === nEq && P.doc.querySelectorAll(".eqgroup").length > 0, `equipment list = database (${nEq}), grouped by category`);
 
   // add equipment
   P.click('[data-act="newEq"]'); await P.until(() => P.doc.querySelector('[data-form^="eq:"]'));
@@ -270,7 +270,7 @@ const ORG = "00000000-0000-0000-0000-00000000d3e0";
   P.go("equipment"); await P.E("live.reload()"); await P.until(() => /Radio/.test(P.text()));
   const other = one(`select id from equipment where org_id='${ORG}' and name <> 'Radio 09' and status <> 'retired' order by name limit 1`);
   P.E(`DB.equipment.find(q => q.name === 'Radio 09').tag = null`);   // screen doesn't know the tag is taken
-  P.click(`[data-open="equipment:${other}"]`); await P.until(() => P.doc.querySelector('[data-act="editEq"]')); P.click('[data-act="editEq"]');
+  P.E(`openDrawer("equipment", "${other}")`); await P.until(() => P.doc.querySelector('[data-act="editEq"]')); P.click('[data-act="editEq"]');
   await P.until(() => P.doc.querySelector('[data-form^="eq:"]')); P.set('[data-form^="eq:"] [name=tag]', "04:DE:AD:BE:EF:01"); P.submit('[data-form^="eq:"]');
   check(await P.until(() => /Couldn't save/.test(P.text())), "a save the database refuses is reported", P.text().slice(-300));
   check(one(`select nfc_uid from equipment where id='${other}'`) !== "04DEADBEEF01", "and nothing wrong was saved");

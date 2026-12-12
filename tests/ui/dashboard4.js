@@ -23,8 +23,8 @@ const change = async (el, v) => { if (typeof v === "boolean") el.checked = v; el
   check(/had a reported problem/.test(page()), "activity flags a checkout of an item with a reported problem");
   await go("alerts"); await click('[data-seg="alertTab:problems"]');
   check(/Open \(3\)/.test(page()) && /Cleared by Dana Brooks/.test(page()) && /Found it in the van/.test(page()), "alerts: a Reported problems tab with open and cleared ones");
-  await go("equipment"); await click('[data-seg="eqStatus:problem"]');
-  check(doc.querySelectorAll("tbody tr").length === 3 && /Damaged/.test(page()), "equipment: filter to items with problems; the chip says what's wrong");
+  await go("equipment"); E("S.f.eqStatus = 'problem'; render()"); await sleep(10);
+  check(doc.querySelectorAll(".eqrow").length === 3 && /Damaged/.test(page()), "equipment: filter to items with problems; the chip says what's wrong");
 
   // Report one from the equipment panel
   const vac1 = E("DB.equipment.find(q => q.name === 'Vacuum 01').id");
