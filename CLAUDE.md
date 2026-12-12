@@ -259,7 +259,12 @@ See README.md for the full product description.
   retired are Out of service + the reason: "Out of service · lost"). Out too long, problems (warn even when they block) and loans are notes
   beside the status. Dashboard `statusChip0`/`statusText0`/`eqStateCard`/`eqWhere`/`eqStatusWord`; station lookup + staff item pills
   (`.pill.late` red, `.pill.out` blue) and "Take out of service" (was "Send to maintenance"); phone `statusChip` (Available, Checked out · who).
-- Next: phone layout.
+- Stage 9 (done): phones (≤720px): `tabBar()` fixed at the bottom (Home with the needs-attention count, Equipment, People, More = navOpen;
+  More is lit for Stations/Reports/Settings). The top bar drops the menu button and Show switcher; the side menu carries its own Show
+  (`viewSwitch("viewSelM")`, same handler). Bigger targets (buttons 44px, fields 46px/16px text), filters stack, pills scroll in one line
+  (width 100vw so the page never gets wider than the phone), Needs attention rows open with a tap anywhere, drawer full width, bulk bar
+  and toasts sit above the tab bar. The dashboard file has no viewport tag: `deploy/build.py` adds it (screenshots must add it too). Tests: `dashboard14.js`.
+- Redesign stages done. Ideas not built: check items in from the dashboard (needs a server function).
 
 ## Dashboard sidebar
 - Dark blue with the company's light logo (`organizations.logo_dark_url`, migration 22) when they have one; otherwise `.side.light`

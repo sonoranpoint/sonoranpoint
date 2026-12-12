@@ -647,6 +647,35 @@ button.ev { width: 100%; background: none; border-left: 0; border-right: 0; bord
 .prow { grid-template-columns: 38px minmax(0, 1fr) minmax(0, 1fr); padding: 12px 20px; } .prow.off { opacity: .55; }
 .prow .has { font-size: 14.5px; } .prow .has.bad { color: var(--bad); font-weight: 700; } .prow .has .sub { margin-top: 1px; }
 @media (max-width: 720px) { .prow { grid-template-columns: 38px minmax(0, 1fr); } .prow .has { grid-column: 2; } }
+/* Phones (redesign stage 9): bottom tab bar, bigger tap targets, filters that fit one hand. */
+.tabbar, .viewsw.inside { display: none; }
+@media (max-width: 720px) {
+  .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 19; background: var(--surface); border-top: 1px solid var(--line);
+    padding: 6px max(8px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)); box-shadow: 0 -6px 20px rgba(16, 24, 40, .06); }
+  .tabbar a, .tabbar button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 4px; min-height: 52px; border: 0; background: none;
+    color: var(--muted); font: inherit; font-size: 12px; font-weight: 700; text-decoration: none; border-radius: 10px; cursor: pointer; }
+  .tabbar svg { width: 24px; height: 24px; } .tabbar .on { color: var(--brand); }
+  .tabbar .n { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: var(--warn, #F79009); color: #fff; font-size: 11px; line-height: 18px; box-sizing: border-box; }
+  .main { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  .topbar .menu-btn, .topbar .viewsw { display: none; }
+  .viewsw.inside { display: flex; flex-direction: column; align-items: stretch; gap: 4px; margin: 0 0 14px; } .viewsw.inside span { display: block; font-size: 12.5px; }
+  .viewsw.inside select { max-width: none; width: 100%; min-height: 44px; }
+  .btn { min-height: 44px; padding: 9px 15px; font-size: 15px; } .btn.sm { min-height: 40px; } .iconbtn { width: 44px; height: 44px; }
+  .field, select.field, input.field { min-height: 46px; font-size: 16px; }
+  .filters { flex-direction: column; align-items: stretch; } .filters > * { min-width: 0; }
+  .main, .wrap, .panel { min-width: 0; } .chip { max-width: 100%; white-space: normal; text-align: left; } .filters > .field, .filters > select, .filters > input { width: 100%; max-width: none; }
+  .filters .pills { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px; width: 100vw; max-width: 100vw; box-sizing: border-box; } .filters .pills::-webkit-scrollbar { display: none; } .filters .pill { flex: none; min-height: 44px; }
+  .filters > .tipw { display: none; }
+  .head { flex-wrap: wrap; } .head .actions { width: 100%; } .head .actions .btn.primary { flex: 1; justify-content: center; }
+  .needs .need { position: relative; padding: 14px 44px 14px 18px; gap: 6px 10px; }
+  .needs .need .btn { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; opacity: 0; border-radius: 0; }
+  .needs .need::after { content: ""; position: absolute; right: 18px; top: 50%; width: 9px; height: 9px; border-right: 2px solid var(--muted); border-top: 2px solid var(--muted); transform: translateY(-50%) rotate(45deg); }
+  .needs .need .t { flex-basis: 100%; }
+  .drawer { width: auto; left: 0; border-left: 0; } .drawer .btn { min-height: 46px; }
+  .wrap .bulkbar { bottom: calc(78px + env(safe-area-inset-bottom, 0px)); flex-wrap: nowrap; overflow-x: auto; width: auto; scrollbar-width: none; padding-left: 14px; }
+  .wrap .bulkbar > * { flex: none; } .wrap .bulkbar .btn { min-height: 40px; }
+  .toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important; }
+}
 .emptybox { padding: 40px 24px 44px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .emptybox .eico { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); margin-bottom: 6px; }
 .emptybox .eico svg { width: 26px; height: 26px; } .emptybox h3 { margin: 0; font-size: 19px; } .emptybox p { margin: 0; max-width: 46ch; color: var(--muted); line-height: 1.5; }
@@ -1770,6 +1799,7 @@ function render() {
       <div class="company">${many ? `<button type="button" data-act="orgMenu" aria-haspopup="true" aria-expanded="${S.pop === "org"}" aria-label="${esc(DB.org.name)}: switch company">${companyMark()}${ic("chevUpDown", "chev")}</button>
           <div class="pop" role="menu" ${S.pop === "org" ? "" : "hidden"}><label>Company<select id="switchOrg" aria-label="Switch company">${L.companies.map((c) => `<option value="${c.org_id}" ${c.org_id === L.org ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label></div>`
           : `<a class="cbox" href="#overview" aria-label="${esc(DB.org.name)}, dashboard home">${companyMark()}</a>`}${LIVE ? "" : `<span class="demo-pill">Demo data</span>`}</div>
+      ${viewSwitch("viewSelM")}
       <nav class="snav" aria-label="Sections">${nav.map((n) => n === "-" ? "<hr>" : `<a href="#${n[0]}" class="${navKey() === n[0] ? "on" : ""}" ${navKey() === n[0] ? 'aria-current="page"' : ""}>${ic(n[2])}${n[1]}${n[3] ? `<span class="n" aria-label="${n[3]} need attention">${n[3]}</span>` : ""}</a>`).join("")}</nav>
       <div class="sp-foot"><img class="on-dark" src="brand/logo-light.png" srcset="brand/logo-light.png 1x, brand/logo-light@2x.png 2x" alt="Sonoran Point Technologies"><img class="on-light" src="brand/logo.png" srcset="brand/logo.png 1x, brand/logo@2x.png 2x" alt="Sonoran Point Technologies"></div>
     </aside>
@@ -1790,12 +1820,21 @@ function render() {
             <a href="mailto:${esc(SP.support)}">${ic("help")}Help and support</a>
           </div></div>
       </header>
-      <div class="wrap">${accountNote()}${sectionTabs()}${VIEWS[S.route]()}</div></main>`;
+      <div class="wrap">${accountNote()}${sectionTabs()}${VIEWS[S.route]()}</div></main>
+    ${tabBar()}`;
   renderLayer();
 }
-function viewSwitch() {
+// Phones (redesign stage 9): a tab bar at the bottom with the three places people use most; "More" opens the full menu.
+function tabBar() {
+  const k = navKey(), badge = attentionItems().filter((x) => !x.acked).length;
+  const tabs = [["overview", "Home", "home", badge], ["equipment", "Equipment", "box"], ["employees", "People", "users"]];
+  const more = !tabs.some((t) => t[0] === k);
+  return `<nav class="tabbar" aria-label="Main">${tabs.map(([r, l, i, n]) => `<a href="#${r}" class="${k === r ? "on" : ""}" ${k === r ? 'aria-current="page"' : ""}>${ic(i)}<span>${l}</span>${n ? `<b class="n" aria-label="${n} need attention">${n > 99 ? "99+" : n}</b>` : ""}</a>`).join("")}
+    <button type="button" class="${more ? "on" : ""}" data-act="navOpen" aria-label="More: stations, reports, settings">${ic("menu")}<span>More</span></button></nav>`;
+}
+function viewSwitch(id = "viewSel") {
   const tree = contractTree(); if (tree.length < 2) return "";
-  return `<label class="viewsw"><span>Show ${tip("Only changes what you see on screen. Pick one to see just that part of the company.")}</span><select id="viewSel" aria-label="Show ${esc(CTERM().one.toLowerCase())}">
+  return `<label class="viewsw ${id === "viewSel" ? "" : "inside"}"><span>Show ${id === "viewSel" ? tip("Only changes what you see on screen. Pick one to see just that part of the company.") : ""}</span><select id="${id}" aria-label="Show ${esc(CTERM().one.toLowerCase())}">
     <option value="">${esc(myScopeIds() ? `All my ${CTERM().many.toLowerCase()}` : `All ${CTERM().many.toLowerCase()}`)}</option>
     ${tree.map((c) => `<option value="${c.id}" ${S.view === c.id ? "selected" : ""}>${"\u2003".repeat(c.depth)}${esc(c.name)}</option>`).join("")}</select></label>`;
 }
@@ -3403,7 +3442,7 @@ document.addEventListener("input", (e) => {
 });
 document.addEventListener("change", (e) => {
   const t = e.target;
-  if (t.id === "viewSel") { S.view = t.value || null; try { localStorage.setItem("sp.view." + (DB.org.id || "demo"), S.view || ""); } catch {} S.drawer = null; return render(); }
+  if (t.id === "viewSel" || t.id === "viewSelM") { S.view = t.value || null; try { localStorage.setItem("sp.view." + (DB.org.id || "demo"), S.view || ""); } catch {} S.drawer = null; return render(); }
   if (t.id === "handPick") { S.f.handoff = t.value; return render(); }
   if (t.dataset.sel) { S.sel ||= new Set(); if (t.checked) S.sel.add(t.dataset.sel); else S.sel.delete(t.dataset.sel); return render(); }
   if (t.id === "bulkCat" || t.id === "bulkContract") { if (!t.value) return;
