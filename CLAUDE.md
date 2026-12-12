@@ -264,7 +264,7 @@ See README.md for the full product description.
   (`viewSwitch("viewSelM")`, same handler). Bigger targets (buttons 44px, fields 46px/16px text), filters stack, pills scroll in one line
   (width 100vw so the page never gets wider than the phone), Needs attention rows open with a tap anywhere, drawer full width, bulk bar
   and toasts sit above the tab bar. The dashboard file has no viewport tag: `deploy/build.py` adds it (screenshots must add it too). Tests: `dashboard14.js`.
-- Redesign stages done. Ideas not built: check items in from the dashboard (needs a server function).
+- Redesign stages done. Dez decided (2026-12-12): checkouts and returns only ever happen at a station, never from the dashboard. Don't add a dashboard check-in/out.
 
 ## Dashboard sidebar
 - Dark blue with the company's light logo (`organizations.logo_dark_url`, migration 22) when they have one; otherwise `.side.light`
