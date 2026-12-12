@@ -237,7 +237,11 @@ See README.md for the full product description.
   overdue), filters Everyone / On shift now (`onShiftNow(e)`, worked out from shift times in the company's zone) / Has items out / Inactive
   (`S.f.empShow`; the old `#empInactive` switch is gone). Labels + import under "More" (`empMore`). Person panel (`dEmployee`): status card,
   their items, Edit details, Details, "More actions" (`empMoreActs`: deactivate/reactivate), History. Visitors + Departments stay below the list.
-- Next: search (`/`, scans); select several + undo;
+- Stage 4 (done): search (`searchResults`): groups Exact match / Equipment / People / Stations / Actions (`searchActions`), plain status
+  words (`eqStatusWord`). `exactMatch(q)` matches barcode, asset tag, NFC tag, employee # in full (`scanKey` strips punctuation); Enter opens
+  it. `/` focuses search; arrow keys move through results. A USB scanner outside any text box (keys < 60 ms apart + Enter, `scanBuf`) opens
+  the match or toasts "Nothing has the code …". Tests: `dashboard10.js`.
+- Next: select several + undo;
   shift handoff; empty states/hints; same four statuses everywhere; phone layout.
 
 ## Dashboard sidebar

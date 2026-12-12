@@ -560,6 +560,10 @@ a.kpi:hover { border-color: var(--brand); transform: translateY(-1px); }
 .gsearch input:focus { outline: 3px solid color-mix(in srgb, var(--brand) 22%, transparent); border-color: var(--brand); }
 .gsearch .pop { left: 0; right: 0; top: calc(100% + 6px); max-height: 60vh; overflow-y: auto; }
 .gsearch .pop small { margin-left: auto; color: var(--muted); font-weight: 400; font-size: 12.5px; }
+.gsearch .pop svg { position: static; margin: 0; width: 17px; height: 17px; }
+.gsearch .pop .gst { padding: 8px 10px 4px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.gsearch .pop [role=option] .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gsearch .pop [role=option]:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .gsearch .pop .none { padding: 12px 10px; color: var(--muted); font-size: 14px; }
 .iconbtn { position: relative; width: 42px; height: 42px; border-radius: 11px; border: 1px solid var(--line); background: var(--surface); display: grid; place-items: center; color: var(--ink); box-shadow: var(--card-shadow); flex: none; }
 .iconbtn svg { width: 19px; height: 19px; }
@@ -1741,7 +1745,7 @@ function render() {
       <header class="topbar">
         <button class="iconbtn menu-btn" data-act="navOpen" aria-label="Open menu">${ic("menu")}</button>
         ${viewSwitch()}
-        <div class="gsearch" role="search">${ic("search")}<input type="search" id="gsearch" placeholder="Search equipment or people…" aria-label="Search equipment or people" autocomplete="off" value="${esc(S.gq || "")}">
+        <div class="gsearch" role="search">${ic("search")}<input type="search" id="gsearch" placeholder="Search or scan… (press /)" aria-label="Search equipment, people and stations, or scan a code" autocomplete="off" value="${esc(S.gq || "")}">
           <div class="pop" id="gsResults" role="listbox" ${S.gq ? "" : "hidden"}>${S.gq ? searchResults(S.gq) : ""}</div></div>
         ${addMenu()}
         <div class="account"><button type="button" data-act="acctMenu" aria-haspopup="true" aria-expanded="${S.pop === "acct"}"><span class="avatar" aria-hidden="true">${esc(initialsOf(DB.me.name))}</span><span class="nm">${esc(DB.me.name.includes("@") ? DB.me.name.split("@")[0] : DB.me.name)}</span>${ic("chevDown")}</button>
@@ -1806,14 +1810,58 @@ function companyMark() {
   return `<span class="cmark ${src ? "" : "nologo"}">${src ? `<img src="${esc(src)}" alt="${esc(DB.org.name)}" onerror="this.parentNode.classList.add('nologo'); this.remove()">` : ""}<b>${esc(DB.org.name)}</b></span>`;
 }
 // Search across equipment and people from the top bar.
+// One search for everything (redesign stage 4): equipment, people, stations and things you can do. A barcode, badge, asset tag or
+// employee # typed in full (or scanned with a USB scanner) matches exactly and opens on Enter.
+const scanKey = (s) => String(s || "").toUpperCase().replace(/[^0-9A-Z]/g, "");
+function exactMatch(q) {
+  const c = scanKey(q); if (c.length < 3) return null;
+  const x = api.equipment().find((e) => [e.barcode, e.asset, e.tag].some((v) => v && scanKey(v) === c));
+  if (x) return ["equipment", x.id];
+  const p = api.employees().find((e) => [e.barcode, e.number, e.badge].some((v) => v && scanKey(v) === c));
+  return p ? ["employee", p.id] : null;
+}
+function searchActions() {
+  return [has("equipment") && ["add equipment new item", "Add equipment", "newEq"], has("people") && ["add person employee new badge", "Add a person", "newEmp"],
+    has("equipment") && ["print labels barcode qr sticker", "Print labels", "", "labels"], ["reports activity history taps", "Reports", "", "activity"],
+    ["shifts schedule crew", "Shifts", "", "shifts"], ["stations kiosk reader", "Stations", "", "stations"], ["alerts problems overdue lost", "Alerts and problems", "", "alerts"],
+    has("equipment") && ["import spreadsheet csv excel upload", "Import from a spreadsheet", "", "import-equipment"], ["settings categories time limits email", "Settings", "", "settings"]].filter(Boolean);
+}
+function eqStatusWord(x) {
+  return x.status === "lost" ? "Lost" : x.status === "maintenance" ? "Out of service" : x.status === "retired" ? "Retired"
+    : x.is_overdue ? `Overdue · ${x.holderName || ""}` : x.holder ? `Checked out · ${x.holderName || ""}` : "Available";
+}
 function searchResults(q) {
   q = q.trim().toLowerCase(); if (!q) return "";
-  const eq = api.equipment().filter((x) => `${x.name} ${x.asset} ${x.tag} ${x.barcode || ""} ${x.holderName || ""}`.toLowerCase().includes(q)).slice(0, 6);
-  const em = api.employees().filter((e) => `${e.name} ${e.number || ""} ${e.barcode || ""}`.toLowerCase().includes(q)).slice(0, 5);
-  if (!eq.length && !em.length) return `<div class="none">Nothing matches “${esc(q)}”.</div>`;
-  return eq.map((x) => `<button role="option" data-open="equipment:${x.id}" data-act="gsPick">${ic("box")}${esc(x.name)}<small>${x.holderName ? "With " + esc(x.holderName) : esc(x.category)}</small></button>`).join("")
-    + em.map((e) => `<button role="option" data-open="employee:${e.id}" data-act="gsPick">${ic("user")}${esc(e.name)}<small>${e.out ? `${e.out} out` : esc(e.number || "")}</small></button>`).join("");
+  const ex = exactMatch(q), has_ = (s) => s.toLowerCase().includes(q);
+  const eq = api.equipment().filter((x) => has_(`${x.name} ${x.asset} ${x.barcode || ""} ${x.holderName || ""} ${x.category}`)).slice(0, 6);
+  const em = api.employees().filter((e) => e.active !== false && has_(`${e.name} ${e.number || ""} ${e.barcode || ""}`)).slice(0, 5);
+  const st = api.stations().filter((s) => has_(`${s.name} ${s.location || ""}`)).slice(0, 3);
+  const acts = searchActions().filter(([k, l]) => (k + " " + l).toLowerCase().split(/\s+/).some((w) => w.startsWith(q)) || has_(l)).slice(0, 4);
+  const opt = (open, icon, name, sub, act = "gsPick", extra = "") => `<button role="option" ${open ? `data-open="${open}"` : ""} data-act="${act}" ${extra}>${ic(icon)}<span class="nm">${name}</span><small>${sub}</small></button>`;
+  const grp = (title, html) => html ? `<div class="gsg" role="group" aria-label="${title}"><div class="gst">${title}</div>${html}</div>` : "";
+  let h = "";
+  if (ex) { const [k, id] = ex, x = k === "equipment" ? eqOf(id) && api.equipment().find((y) => y.id === id) : api.employees().find((y) => y.id === id);
+    if (x) h += grp("Exact match", opt(`${k}:${id}`, k === "equipment" ? "box" : "user", esc(x.name), k === "equipment" ? esc(eqStatusWord(x)) : esc(x.number || ""), "gsPick", 'data-exact="1"')); }
+  h += grp("Equipment", eq.filter((x) => !ex || x.id !== ex[1]).map((x) => opt(`equipment:${x.id}`, "box", esc(x.name), esc(eqStatusWord(x)))).join(""));
+  h += grp("People", em.filter((e) => !ex || e.id !== ex[1]).map((e) => opt(`employee:${e.id}`, "user", esc(e.name), e.out ? `Has ${e.out} item${e.out === 1 ? "" : "s"}` : esc(e.number ? "#" + e.number : ""))).join(""));
+  h += grp("Stations", st.map((s) => opt(`station:${s.id}`, "station", esc(s.name), s.online ? "Online" : s.pending ? "Waiting for setup" : "Offline")).join(""));
+  h += grp("Actions", acts.map(([, l, act, route]) => act ? opt("", "plus", esc(l), "", act) : `<a role="option" href="#${route}" data-act="gsPick">${ic("arrowRight")}<span class="nm">${esc(l)}</span><small></small></a>`).join(""));
+  return h || `<div class="none">Nothing matches “${esc(q)}”. Try a name, an asset tag or an employee number.</div>`;
 }
+// A USB scanner types fast and ends with Enter. Outside a text box, that opens the item or person it belongs to.
+const scanBuf = { s: "", t: 0 };
+document.addEventListener("keydown", (e) => {
+  const tgt = e.target, typing = tgt.closest?.("input, textarea, select, [contenteditable]");
+  if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) { const i = $("#gsearch"); if (i) { e.preventDefault(); i.focus(); i.select(); } return; }
+  if (tgt.id === "gsearch" && (e.key === "ArrowDown" || e.key === "ArrowUp")) { const o = [...document.querySelectorAll("#gsResults [role=option]")]; if (o.length) { e.preventDefault(); o[e.key === "ArrowDown" ? 0 : o.length - 1].focus(); } return; }
+  if (tgt.closest?.("#gsResults") && (e.key === "ArrowDown" || e.key === "ArrowUp")) { const o = [...document.querySelectorAll("#gsResults [role=option]")], i = o.indexOf(tgt);
+    e.preventDefault(); if (e.key === "ArrowUp" && i <= 0) return $("#gsearch")?.focus(); o[Math.min(o.length - 1, i + (e.key === "ArrowDown" ? 1 : -1))]?.focus(); return; }
+  if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+  const now = Date.now();
+  if (e.key === "Enter") { const code = scanBuf.s; scanBuf.s = "";
+    if (code.length >= 3 && now - scanBuf.t < 120) { const m = exactMatch(code); e.preventDefault(); if (m) openDrawer(m[0], m[1]); else toast(`Nothing has the code ${code}.`); } return; }
+  if (e.key.length === 1) { scanBuf.s = now - scanBuf.t < 60 ? scanBuf.s + e.key : e.key; scanBuf.t = now; }
+}, true);
 function renderLayer() {
   let h = "";
   if (S.drawer) h += `<div class="scrim" data-act="close"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dh">${DRAWERS[S.drawer.kind](S.drawer.id)}</aside>`;
@@ -3061,7 +3109,7 @@ document.addEventListener("click", async (e) => {
   if (S.pop && !e.target.closest(".pop") && !e.target.closest("[data-act=acctMenu],[data-act=orgMenu]")) { S.pop = null; document.querySelectorAll(".topbar .pop:not(#gsResults), .company .pop").forEach((el) => (el.hidden = true));
     document.querySelectorAll("[data-act=acctMenu],[data-act=orgMenu]").forEach((b) => b.setAttribute("aria-expanded", "false")); }
   if (S.gq && !e.target.closest(".gsearch")) { const r = $("#gsResults"); if (r) r.hidden = true; }
-  if (e.target.closest("[data-act=gsPick]")) { S.gq = ""; const i = $("#gsearch"); if (i) i.value = ""; $("#gsResults").hidden = true; }
+  if (e.target.closest("#gsResults [role=option]")) { S.gq = ""; const i = $("#gsearch"); if (i) i.value = ""; $("#gsResults").hidden = true; }
   const op = e.target.closest("[data-open]");
   if (op) { const [kind, ...rest] = op.dataset.open.split(":"); S.ckRows = null; return openDrawer(kind, rest.join(":")); }
   const seg = e.target.closest("[data-seg]");
@@ -3172,7 +3220,7 @@ document.addEventListener("click", async (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && S.drawer) { S.drawer = null; S.confirm = null; renderLayer(); return; }
   if (e.key === "Escape" && (S.pop || S.navOpen || S.gq)) { S.pop = null; S.navOpen = false; if (e.target.id === "gsearch") { S.gq = ""; e.target.value = ""; } render(); return; }
-  if (e.key === "Enter" && e.target.id === "gsearch") { $("#gsResults button")?.click(); return; }
+  if (e.key === "Enter" && e.target.id === "gsearch") { const m = exactMatch(e.target.value); if (m) { S.gq = ""; e.target.value = ""; $("#gsResults").hidden = true; openDrawer(m[0], m[1]); return; } $("#gsResults [role=option]")?.click(); return; }
   if (e.key === "Enter" && e.target.matches("tr[data-open]")) e.target.click();
 });
 document.addEventListener("input", (e) => {
