@@ -647,6 +647,18 @@ button.ev { width: 100%; background: none; border-left: 0; border-right: 0; bord
 .prow { grid-template-columns: 38px minmax(0, 1fr) minmax(0, 1fr); padding: 12px 20px; } .prow.off { opacity: .55; }
 .prow .has { font-size: 14.5px; } .prow .has.bad { color: var(--bad); font-weight: 700; } .prow .has .sub { margin-top: 1px; }
 @media (max-width: 720px) { .prow { grid-template-columns: 38px minmax(0, 1fr); } .prow .has { grid-column: 2; } }
+.hpick { display: flex; align-items: center; gap: 10px; font-weight: 600; } .hpick select { min-width: 260px; }
+.hsheet { padding: 22px 24px 8px; } .hsheet header h1 { margin: 2px 0 4px; font-family: var(--display); font-size: 26px; } .hsheet header p { margin: 0; color: var(--muted); }
+.hco { color: var(--muted); font-size: 13.5px; font-weight: 600; }
+.hcounts { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; } .hcounts span { border-radius: 999px; padding: 6px 14px; font-size: 14px; background: var(--surface-2); }
+.hcounts span.bad { background: var(--bad-soft, #FEE4E2); color: var(--bad, #B42318); } .hcounts span.warn { background: var(--warn-soft, #FEF0C7); color: var(--warn, #93370D); }
+.hsec { border-top: 1px solid var(--line); padding: 14px 0; } .hsec h2 { margin: 0 0 8px; font-size: 16px; }
+.htbl { width: 100%; border-collapse: collapse; } .htbl th { text-align: left; font-size: 13px; color: var(--muted); font-weight: 600; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); }
+.htbl td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; } .hbad { color: var(--bad, #B42318); font-weight: 600; }
+.hlist { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14.5px; } .hnone { margin: 0; color: var(--muted); } .hmuted { color: var(--muted); font-size: 13px; }
+.hnote { margin: 0; white-space: pre-wrap; } .hsign { border-top: 1px solid var(--line); padding: 16px 24px 20px; } .hsign h2 { margin: 0 0 8px; font-size: 16px; } .hsign textarea { width: 100%; box-sizing: border-box; }
+.hsheet.print { padding: 0; color: #000; font-family: Arial, sans-serif; } .hsheet.print * { color: #000 !important; background: none !important; } .hsheet.print .hcounts span { border: 1px solid #000; }
+@media (max-width: 640px) { .htbl thead { display: none; } .htbl tr { display: grid; grid-template-columns: 1fr 1fr; padding: 8px 0; border-bottom: 1px solid var(--line); } .htbl td { border: 0; padding: 2px 0; } .hsheet { padding: 16px; } .hsign { padding: 16px; } }
 .eqline { display: flex; align-items: stretch; border-top: 1px solid var(--line); } .eqline .eqrow { border-top: 0; flex: 1; min-width: 0; }
 .eqline.picked { background: var(--brand-soft); } .eqline .pick { display: flex; align-items: center; padding: 0 0 0 20px; cursor: pointer; }
 .eqline .pick input { width: 20px; height: 20px; accent-color: var(--brand); margin: 0; } .eqline .pick + .eqrow { padding-left: 14px; }
@@ -1637,7 +1649,7 @@ const OUTCOME = { not_returned: ["bad", "Still out"], returned_late: ["warn", "R
 /* =====================================================================
    App state + routing
    ===================================================================== */
-const ROUTES = ["overview", "equipment", "employees", "activity", "alerts", "shifts", "stations", "vehicles", "settings", "team", "import-equipment", "import-employees", "labels"];
+const ROUTES = ["overview", "equipment", "employees", "activity", "alerts", "shifts", "stations", "vehicles", "settings", "team", "import-equipment", "import-employees", "labels", "handoff"];
 /* Links from alert emails open one thing: #equipment?open=equipment:<id>&org=<company>, #shifts?open=report:<id>, #alerts?org=…
    Kept for an hour so it still works after signing in (a sign-in link can open in a new tab). */
 function parseHash(h = location.hash) { const [r, qs = ""] = h.slice(1).split("?"); const p = new URLSearchParams(qs);
@@ -1710,9 +1722,9 @@ const firstName = (n) => (String(n || "").includes("@") ? n.split("@")[0] : Stri
 // Five places plus Settings (redesign 2026-12). Pages that used to be in the menu are tabs inside a place (SECTIONS).
 const SECTIONS = {
   employees: () => [["employees", "Everyone"], ["shifts", "Shifts"], ...(has("team") ? [["team", "Dashboard access"]] : [])],
-  activity: () => [["activity", "Activity"], ["alerts", "Alerts and problems"], ...(DB.checklists ? [["vehicles", "Vehicle checks"]] : [])],
+  activity: () => [["activity", "Activity"], ["alerts", "Alerts and problems"], ...(DB.checklists ? [["vehicles", "Vehicle checks"]] : []), ...(DB.shifts?.length ? [["handoff", "Shift handoff"]] : [])],
 };
-const SECTION_OF = { employees: "employees", shifts: "employees", team: "employees", activity: "activity", alerts: "activity", vehicles: "activity" };
+const SECTION_OF = { employees: "employees", shifts: "employees", team: "employees", activity: "activity", alerts: "activity", vehicles: "activity", handoff: "activity" };
 const navKey = () => { const r = S.route === "labels" ? (S.lab?.kind || "equipment") : S.route.replace("import-", ""); return SECTION_OF[r] || r; };
 function sectionTabs() {
   const sec = SECTION_OF[S.route]; if (!sec) return "";
@@ -2612,6 +2624,75 @@ async function printVehicleQr() {
   setTimeout(() => { window.print(); setTimeout(done, 1000); }, 50);
 }
 
+/* ---------------- Shift handoff (redesign): one page the outgoing lead prints or emails: what's still out, problems, vehicles, notes. ---------------- */
+function handReports() { return api.shiftReports().filter((r) => inView(r.shift.contract)).slice(0, 40); }
+function handoffData(r) {
+  const top = r.shift.contract, mine = (c) => inView(c) && (!top || (c && inBranch(c, top)));
+  const out = api.equipment().filter((q) => q.holder && q.status !== "lost" && mine(q.contract)).sort((a, b) => (b.is_overdue - a.is_overdue) || a.out_at - b.out_at);
+  const probs = api.problems().filter((p) => !p.cleared_at && mine(eqOf(p.eq)?.contract));
+  const vs = vehicles().filter((v) => mine(v.contract)).map((v) => { const st = v.state;
+    const text = v.status === "maintenance" ? "Out of service" : st.pre_today && st.post_today ? "Pre-shift and post-shift done"
+      : st.pre_today ? (v.holder ? "Pre-shift done, still out" : "Post-shift not done yet") : v.holder ? "Out without a pre-shift today" : "No inspection today";
+    return { name: v.name, text, bad: v.status === "maintenance" || st.flags.length > 0 }; });
+  const note = S.f.handNote?.[r.key] ?? r.ack?.note ?? "";
+  return { out, probs, vs, late: r.inProgress ? [] : r.items, overdue: out.filter((q) => q.is_overdue).length, note };
+}
+const handTitle = (r) => `${r.shift.name} shift handoff`;
+const handWhen = (r) => `${fmtDay(r.day)} · ${fmtTime(r.start)} to ${fmtTime(r.end)}`;
+const dueWord = (q) => q.is_overdue ? "Overdue" : q.due_at ? fmtWhen(q.due_at) : "No limit";
+function handoffSheet(r, d, forPrint) {
+  const sub = [DB.org.name, r.shift.contract && contractName(r.shift.contract)].filter(Boolean).join(" · ");
+  const sec = (title, body) => `<section class="hsec"><h2>${title}</h2>${body}</section>`;
+  const none = (t) => `<p class="hnone">${t}</p>`;
+  return `<article class="hsheet${forPrint ? " print" : ""}">
+    <header><span class="hco">${esc(sub)}</span><h1>${esc(handTitle(r))}</h1><p>${esc(handWhen(r))}${r.inProgress ? " · shift still going" : ""}</p>
+      <div class="hcounts"><span class="${d.out.length ? "" : "ok"}"><b>${d.out.length}</b> still out</span><span class="${d.overdue ? "bad" : "ok"}"><b>${d.overdue}</b> overdue</span><span class="${d.probs.length ? "warn" : "ok"}"><b>${d.probs.length}</b> open problem${d.probs.length === 1 ? "" : "s"}</span></div></header>
+    ${sec(`Still checked out (${d.out.length})`, d.out.length ? `<table class="htbl"><thead><tr><th>Item</th><th>With</th><th>Since</th><th>Due</th></tr></thead><tbody>${d.out.map((q) => `<tr><td><b>${esc(q.name)}</b></td><td>${esc(q.holderName || "")}</td><td>${esc(fmtWhen(q.out_at))}</td><td class="${q.is_overdue ? "hbad" : ""}">${esc(dueWord(q))}</td></tr>`).join("")}</tbody></table>` : none("Everything is checked in."))}
+    ${d.late.length ? sec(`Not back by the end of the shift (${d.late.length})`, `<ul class="hlist">${d.late.map((i) => `<li><b>${esc(i.eq.name)}</b>, ${esc(i.emp.name)}: ${esc(OUTCOME[i.outcome][1].toLowerCase())}</li>`).join("")}</ul>`) : ""}
+    ${sec(`Open problems (${d.probs.length})`, d.probs.length ? `<ul class="hlist">${d.probs.map((p) => `<li><b>${esc(p.equipment)}</b>${eqOf(p.eq)?.status === "maintenance" ? ", out of service" : ""}: ${esc(p.reason)}${p.notes ? `. ${esc(p.notes)}` : ""} <span class="hmuted">(${esc([p.by, fmtWhen(p.at)].filter(Boolean).join(", "))})</span></li>`).join("")}</ul>` : none("No open problems."))}
+    ${d.vs.length ? sec("Vehicle inspections today", `<ul class="hlist">${d.vs.map((v) => `<li><b>${esc(v.name)}</b>: <span class="${v.bad ? "hbad" : ""}">${esc(v.text)}</span></li>`).join("")}</ul>`) : ""}
+    ${forPrint ? (d.note ? sec("Notes for the next shift", `<p class="hnote">${esc(d.note)}</p>`) : "") : ""}
+    ${forPrint && r.ack ? `<p class="hmuted">Signed off by ${esc(r.ack.by)} ${esc(fmtWhen(r.ack.at))}</p>` : ""}
+    ${forPrint ? `<p class="hmuted">Printed ${esc(fmtWhen(Date.now()))}</p>` : ""}
+  </article>`;
+}
+function vHandoff() {
+  const reps = handReports();
+  if (!reps.length) return head("Shift handoff", "") + `<section class="panel"><div class="empty">No shifts yet. ${has("shifts") ? `Add your shifts under People, Shifts, and a handoff page is made for each one.` : "A manager sets up shifts under People, Shifts."}</div></section>`;
+  const r = reps.find((x) => x.key === S.f.handoff) || reps[0], d = handoffData(r);
+  const canSign = !r.inProgress && !r.ack && has("reports");
+  return head("Shift handoff", "What the next shift needs to know. Print it or email it at the end of your shift.",
+    `<span class="actions"><button class="btn" data-act="handPrint">${ic("download")}Print</button><button class="btn" data-act="handEmail">${ic("mail")}Email</button></span>`) +
+    `<div class="filters"><label class="hpick">Shift <select class="field" id="handPick" aria-label="Which shift">${reps.map((x) => `<option value="${esc(x.key)}" ${x.key === r.key ? "selected" : ""}>${esc(x.shift.name)} · ${esc(fmtDay(x.day))}${x.inProgress ? " (now)" : ""}</option>`).join("")}</select></label></div>` +
+    `<section class="panel">${handoffSheet(r, d)}
+      <div class="hsign"><h2>Notes for the next shift</h2>
+        ${r.ack ? `<p class="hnote">${r.ack.note ? esc(r.ack.note) : `<span class="muted">No notes.</span>`}</p><p class="muted" style="margin:6px 0 0">Signed off by ${esc(r.ack.by)} ${esc(fmtWhen(r.ack.at))}.</p>`
+        : `<textarea class="field" id="handNote" rows="3" maxlength="200" placeholder="Like: Battery 05 is with maintenance. PDA 02 should come back Monday.">${esc(d.note)}</textarea>
+          <div class="actions" style="margin-top:10px">${canSign ? `<button class="btn primary" data-act="handSign">Sign off</button>` : ""}<span class="muted" style="font-size:13.5px">${canSign ? "Signing off saves the notes with this shift's report." : r.inProgress ? "The notes go on the printout and email. You can sign off once the report is saved, a few minutes after the shift ends." : "Only a supervisor or manager can sign it off. The notes still go on the printout and email."}</span></div>`}
+      </div></section>`;
+}
+function handoffText(r, d) {
+  const L = [`${handTitle(r)}`, `${[DB.org.name, r.shift.contract && contractName(r.shift.contract)].filter(Boolean).join(" · ")}`, handWhen(r), "",
+    `${d.out.length} still out, ${d.overdue} overdue, ${d.probs.length} open problem${d.probs.length === 1 ? "" : "s"}`, "", "STILL CHECKED OUT"];
+  L.push(...(d.out.length ? d.out.map((q) => `- ${q.name}: ${q.holderName || ""}, since ${fmtWhen(q.out_at)}, due ${dueWord(q).toLowerCase()}`) : ["Everything is checked in."]));
+  if (d.late.length) L.push("", "NOT BACK BY THE END OF THE SHIFT", ...d.late.map((i) => `- ${i.eq.name}, ${i.emp.name}: ${OUTCOME[i.outcome][1].toLowerCase()}`));
+  L.push("", "OPEN PROBLEMS", ...(d.probs.length ? d.probs.map((p) => `- ${p.equipment}: ${p.reason}${p.notes ? `. ${p.notes}` : ""}`) : ["No open problems."]));
+  if (d.vs.length) L.push("", "VEHICLE INSPECTIONS TODAY", ...d.vs.map((v) => `- ${v.name}: ${v.text}`));
+  if (d.note) L.push("", "NOTES FOR THE NEXT SHIFT", d.note);
+  if (r.ack) L.push("", `Signed off by ${r.ack.by} ${fmtWhen(r.ack.at)}`);
+  return L.join("\n");
+}
+function handCurrent() { const reps = handReports(); const r = reps.find((x) => x.key === S.f.handoff) || reps[0]; return r && [r, handoffData(r)]; }
+function printHandoff() {
+  const c = handCurrent(); if (!c) return;
+  let root = $("#printRoot"); if (!root) { root = document.createElement("div"); root.id = "printRoot"; document.body.appendChild(root); }
+  root.innerHTML = `<style>@page { size: 8.5in 11in; margin: 0.5in; }</style>` + handoffSheet(c[0], c[1], true);
+  document.body.classList.add("printing-labels");
+  const done = () => { document.body.classList.remove("printing-labels"); root.innerHTML = ""; window.removeEventListener("afterprint", done); };
+  window.addEventListener("afterprint", done);
+  setTimeout(() => { window.print(); setTimeout(done, 1000); }, 50);
+}
+
 /* ---------------- Shifts ---------------- */
 function vShifts() {
   const days = S.f.repDays || 7, only = S.f.repShift || "all";
@@ -2854,7 +2935,7 @@ function vTeam() {
       ${DB.contracts?.length ? `<div class="panel-b muted" style="border-top:1px solid var(--line);font-size:13.5px">Your company is split into ${esc(CTERM().many.toLowerCase())}: everyone sees only the ${esc(CTERM().many.toLowerCase())} they're given, except Admins with none, who run the whole company.
         An Admin of a ${esc(CTERM().one.toLowerCase())} runs it fully; company-wide settings stay with whole-company Admins. ${esc(ADMIN_NOTE)}</div>` : ""}</section>`;
 }
-const VIEWS = { vehicles: vVehicles, overview: vOverview, equipment: vEquipment, employees: vEmployees, activity: vActivity, alerts: vAlerts, shifts: vShifts, stations: vStations, settings: vSettings, team: vTeam, "import-equipment": () => vImport("equipment"), "import-employees": () => vImport("employees"), labels: vLabels };
+const VIEWS = { vehicles: vVehicles, overview: vOverview, equipment: vEquipment, employees: vEmployees, activity: vActivity, alerts: vAlerts, shifts: vShifts, stations: vStations, settings: vSettings, team: vTeam, "import-equipment": () => vImport("equipment"), "import-employees": () => vImport("employees"), labels: vLabels, handoff: vHandoff };
 
 /* =====================================================================
    Detail panels
@@ -2990,6 +3071,7 @@ function dReport(key) {
         <span><b>${esc(i.eq.name)}</b> · ${esc(i.emp.name)}<span class="sub">Out since ${esc(fmtWhen(i.out_at))}${i.next && i.outcome !== "not_returned" ? ` · ${i.outcome === "returned_late" ? "back" : "taken"} ${esc(fmtWhen(i.next.at))}${i.nextBy && i.nextBy.id !== i.emp.id ? " by " + esc(i.nextBy.name) : ""}` : ""}</span></span>
         <span class="chip ${OUTCOME[i.outcome][0]}">${OUTCOME[i.outcome][1]}</span></button>`).join("")}</div>`
       : `<p class="muted" style="margin:0">Everything the ${esc(r.shift.name)} crew took was back on time.</p>`}</div>
+    <div class="sect"><a class="btn" href="#handoff" data-act="openHandoff" data-key="${esc(r.key)}">${ic("list")}Open the handoff page</a></div>
     ${r.inProgress ? `<div class="notice">This shift is still going. The report is saved 15 minutes after it ends.</div>`
       : r.ack ? `<div class="notice">Signed off by ${esc(r.ack.by)} ${esc(fmtWhen(r.ack.at))}${r.ack.note ? `: “${esc(r.ack.note)}”` : ""}</div>`
       : !has("reports") ? `<div class="readonly-note">Not signed off yet. A supervisor or manager can sign it off.</div>`
@@ -3192,6 +3274,12 @@ document.addEventListener("click", async (e) => {
   if (a === "editName") { S.ready = false; S.drawer = null; AUTH.err = ""; AUTH.view = "name"; return renderAuth(); }
   if (a === "close") { S.drawer = null; S.confirm = null; S.formErr = null; S.formRole = null; S.formAccess = null; S.formPos = null; return renderLayer(); }
   if (a === "empMoreActs") { S.empMoreActs = S.empMoreActs === D?.id ? null : D?.id; return renderLayer(); }
+  if (a === "openHandoff") { e.preventDefault?.(); S.f.handoff = t.dataset.key; S.drawer = null; location.hash = "#handoff"; if (S.route === "handoff") render(); return; }
+  if (a === "handPrint") return printHandoff();
+  if (a === "handEmail") { const c = handCurrent(); if (!c) return;
+    location.href = `mailto:?subject=${encodeURIComponent(`${handTitle(c[0])}, ${fmtDay(c[0].day)}`)}&body=${encodeURIComponent(handoffText(c[0], c[1]))}`; return; }
+  if (a === "handSign") { const c = handCurrent(); if (!c) return; const note = ($("#handNote")?.value || "").trim();
+    api.ackReport(c[0].key, note); if (S.f.handNote) delete S.f.handNote[c[0].key]; toast("Signed off"); return render(); }
   if (a === "undo") { const u = S.undo; S.undo = null; if (u) { u(); toast("Undone"); render(); } return; }
   if (a === "bulkClear") { S.sel = new Set(); S.bulk = null; return render(); }
   if (a === "bulkPick") { S.bulk = t.dataset.k || null; render(); $(".bulkbar select")?.focus(); return; }
@@ -3267,6 +3355,7 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("input", (e) => {
   if (e.target.type === "color" && e.target.closest(".colorpick")) { e.target.nextElementSibling.textContent = e.target.value.toUpperCase(); return; }
   if (e.target.id === "gsearch") { S.gq = e.target.value; const r = $("#gsResults"); r.innerHTML = searchResults(S.gq); r.hidden = !S.gq.trim(); return; }
+  if (e.target.id === "handNote") { const c = handCurrent(); if (c) (S.f.handNote ||= {})[c[0].key] = e.target.value; return; }
   if (e.target.id === "impText") { S.imp.text = e.target.value; return; }
   if (e.target.id === "labQ") { S.lab.q = e.target.value; const pos = e.target.selectionStart; render(); const el = $("#labQ"); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch {} } return; }
   const k = e.target.dataset.f; if (!k) return;
@@ -3276,6 +3365,7 @@ document.addEventListener("input", (e) => {
 document.addEventListener("change", (e) => {
   const t = e.target;
   if (t.id === "viewSel") { S.view = t.value || null; try { localStorage.setItem("sp.view." + (DB.org.id || "demo"), S.view || ""); } catch {} S.drawer = null; return render(); }
+  if (t.id === "handPick") { S.f.handoff = t.value; return render(); }
   if (t.dataset.sel) { S.sel ||= new Set(); if (t.checked) S.sel.add(t.dataset.sel); else S.sel.delete(t.dataset.sel); return render(); }
   if (t.id === "bulkCat" || t.id === "bulkContract") { if (!t.value) return;
     const ids = [...S.sel].filter((id) => eqOf(id)), isCat = t.id === "bulkCat", key = isCat ? "cat" : "contract", val = isCat ? t.value : t.value === "-" ? null : t.value;

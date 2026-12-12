@@ -26,7 +26,7 @@ See README.md for the full product description.
 - Push to `main` → GitHub Actions runs `tests/run.sh db`, `ui` and `live` (PostgREST downloaded in CI), then deploys app + console to Cloudflare Pages
   (projects `sonoranpoint-app`, `sonoranpoint-console`, `sonoranpoint-site`).
 - Database changes are NOT automatic. Add a new migration file (never edit one already run on the live
-  project), then tell Dez to run it in the Supabase SQL editor. Migrations 1–46 have been run (46 confirmed working 2026-12-09), 47 and 48 not yet (
+  project), then tell Dez to run it in the Supabase SQL editor. Migrations 1–48 have been run (47 and 48 confirmed 2026-12-11; 
   ask if unsure). Alert emails are live (Resend key in Vault, first send
   confirmed 2026-10-20).
 - Station changes reach the Pis by themselves: every deploy publishes `app.sonoranpoint.com/station-release/latest.json` + a zip
@@ -245,7 +245,12 @@ See README.md for the full product description.
   bottom): Print labels, Change category (`#bulkCat`), Move to contract (`#bulkContract`), Take out of service / Back in service / Retire
   (`bulkStatus`). `eqPatch` saves through `api.saveEquipment`. `toast(text, undo)` keeps `S.undo` for 9 s and shows Undo (act `undo`);
   status changes, bulk changes and deactivating offer it. Tests: `dashboard11.js`.
-- Next: shift handoff; empty states/hints; same four statuses everywhere; phone layout.
+- Stage 6 (done): Reports › "Shift handoff" (`#handoff`, `vHandoff`; tab only when there are shifts). Pick a shift (`#handPick`, `S.f.handoff`,
+  default = newest incl. in progress). `handoffData(r)`: everything still out in the shift's contract (now, not as of the shift), the report's
+  not-back items once saved, open problems, vehicles today. Notes (`#handNote`, kept in `S.f.handNote` per report) go on the printout
+  (`printHandoff` via #printRoot) and the email (`handoffText` in a mailto: link, the user's own mail app; no server send). "Sign off"
+  saves them as the report's sign-off note (`api.ackReport`; saved reports only, Reports box). Report drawer links to it (`openHandoff`). Tests: `dashboard12.js`.
+- Next: empty states/hints; same four statuses everywhere; phone layout.
 
 ## Dashboard sidebar
 - Dark blue with the company's light logo (`organizations.logo_dark_url`, migration 22) when they have one; otherwise `.side.light`
