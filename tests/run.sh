@@ -27,8 +27,8 @@ if [[ $what == all || $what == ui || $what == live ]]; then (cd tests/ui && [ -d
 if [[ $what == all || $what == ui ]]; then
   echo "== screens (demo data)"
   run console.js platform/console.html
-  for f in dashboard1.js dashboard2.js dashboard3.js dashboard4.js dashboard5.js dashboard6.js dashboard7.js dashboard8.js dashboard9.js dashboard10.js dashboard11.js dashboard12.js dashboard13.js dashboard14.js; do run $f dashboard/dashboard.html; done
-  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do run station$i.js station/station.html; done
+  for f in dashboard1.js dashboard2.js dashboard3.js dashboard4.js dashboard5.js dashboard6.js dashboard7.js dashboard8.js dashboard9.js dashboard10.js dashboard11.js dashboard12.js dashboard13.js dashboard14.js dashboard15.js; do run $f dashboard/dashboard.html; done
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do run station$i.js station/station.html; done
   run site.js site/index.html
   run mobile1.js mobile/mobile.html
   echo "== station updater (Pi)"

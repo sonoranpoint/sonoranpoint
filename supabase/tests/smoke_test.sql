@@ -533,6 +533,39 @@ update employees set badge_uid = '04BA0000000A', access_role = 'admin' where bad
 update employees set access_role = null, badge_uid = '04BA000000C9' where badge_uid = '04BA000000C8';
 set role anon;
 
+-- Lending to guests (migration 49)
+reset role;
+insert into equipment (org_id, category_id, name, nfc_uid)
+select org_id, id, n, u from equipment_categories, (values ('Flashlight 01', '04DE000F01'), ('Mirror 01', '04DE000F02')) v(n, u)
+where name = 'Radio' and org_id = (select org_id from stations where name is not null limit 1);
+update equipment e set contract_id = (select s.contract_id from stations s where s.org_id = e.org_id order by s.created_at limit 1) where nfc_uid in ('04DE000F01', '04DE000F02');
+insert into shifts (org_id, name, start_time, end_time, contract_id)
+select org_id, 'Guest test shift', (now() at time zone o.timezone - interval '1 hour')::time, (now() at time zone o.timezone + interval '2 hours')::time,
+       (select s.contract_id from stations s where s.org_id = o.id order by s.created_at limit 1)
+from organizations o join equipment e on e.org_id = o.id and e.nfc_uid = '04DE000F01';
+set role anon;
+select station_lend_guest(:'key', '04BA0000000A', '2468', null, 'Pat Inspector', 'FAA', '04DE000F01', gen_random_uuid()) as g1 \gset
+select pg_temp.ok((:'g1'::jsonb->>'ok')::boolean and :'g1'::jsonb->'guest'->>'company' = 'FAA' and :'g1'::jsonb->>'shift' = 'Guest test shift'
+                  and :'g1'::jsonb->'flags' ? 'guest',
+                  'a manager lends a flashlight to a guest; it is due at the end of the shift running now');
+select pg_temp.ok((station_lend_guest(:'key', '04BA0000000A', '2468', (:'g1'::jsonb->'guest'->>'id')::uuid, null, null, '04DE000F02', gen_random_uuid())->>'ok')::boolean,
+                  'and a mirror to the same guest');
+select pg_temp.ok(station_lend_guest(:'key', '04BA0000000A', '2468', null, 'Someone Else', 'Boeing', '04DE000F01', gen_random_uuid())->>'error' = 'already_out',
+                  'an item a guest has can''t be lent again until it comes back');
+select pg_temp.ok(station_lend_guest(:'key', '04BA0000000A', '2468', null, ' ', 'FAA', '04DE000F02', gen_random_uuid())->>'error' = 'name_required'
+                  and station_lend_guest(:'key', '04BA0000000A', '2468', null, 'Pat', '', '04DE000F02', gen_random_uuid())->>'error' = 'company_required',
+                  'a guest needs a name and a company');
+select pg_temp.ok(not exists (select 1 from jsonb_array_elements(station_staff_login(:'key', '04BA0000000A', '2468')->'employees') x where x->>'name' = 'Pat Inspector'),
+                  'guests don''t show on the station''s employee list');
+select pg_temp.ok(station_tap(:'key', gen_random_uuid(), '04BA0000000A', '04DE000F01')->>'action' = 'checkin',
+                  'anyone taps the flashlight back in');
+reset role;
+select pg_temp.ok((select flags from transactions where action = 'checkin' and equipment_id = (select id from equipment where nfc_uid = '04DE000F01') order by received_at desc limit 1) @> '{guest_return}'
+                  and not (select flags from transactions where action = 'checkin' and equipment_id = (select id from equipment where nfc_uid = '04DE000F01') order by received_at desc limit 1) @> '{returned_by_other}',
+                  'a guest''s item coming back isn''t flagged as returned by someone else');
+delete from shifts where name = 'Guest test shift';
+set role anon;
+
 select (x->>'id') as chris from jsonb_array_elements(station_staff_login(:'key', '04BA0000000B', '1357')->'employees') x where x->>'name' = 'Chris Diaz' \gset
 select pg_temp.ok(station_update_employee(:'key', '04BA0000000B', '1357', :'chris', 'manager')->>'error' = 'pin_needed',
                   'promoting to manager needs a PIN');

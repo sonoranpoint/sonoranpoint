@@ -1026,6 +1026,12 @@ function buildDemo() {
     { station: "st2", at: now - 12 * 86400000 + 2 * HOUR, kind: "set_up", details: {}, by: "Dana Brooks" },
     { station: "st2", at: now - 6 * 86400000, kind: "moved_contract", details: window.SP_DEMO ? { from: "Shipping", to: "Maintenance" } : { from: "Delta BW", to: "United BW" }, by: "Morgan Reyes" },
   ];
+  // A guest (migration 49) who borrowed a radio at the station and brought it back.
+  { const g = { id: "g1", first: window.SP_DEMO ? "Pat" : "Pat", last: "", name: "Pat Kim", number: null, role: "employee", active: true, access: "", custom: null, positions: [], badge: null, shifts: [],
+      guest: true, company: window.SP_DEMO ? "City inspector" : "FAA", addedBy: "e3" };
+    employees.push(g); const r = equipment.find((q) => q.name === "Radio 05") || equipment[0];
+    T({ eq: r.id, emp: "g1", action: "checkout", at: now - 3 * 86400000 - 5 * HOUR, flags: ["guest"], notes: "Lent by Priya Shah" });
+    T({ eq: r.id, emp: "e3", prev: "g1", action: "checkin", at: now - 3 * 86400000 - 3 * HOUR, flags: ["guest_return"] }); }
   return { now, org, categories, equipment, employees, shifts, stations, txns, alerts, audit, reportAcks, occs, members, invites, reasons, problems, emailPrefs, contracts, loans, stationEvents, outages, departments,
     checklists, inspections: insp, mobilePins: ["e3", "e5"],
            roles: [{ id: "rl", name: "Ramp lead", perms: ["people", "status", "equipment"], contract_id: null, contract: null }],
@@ -1140,6 +1146,8 @@ async function hydratePhotos() {
 const tz = () => DB.org.timezone;
 const catOf = (id) => DB.categories.find((c) => c.id === id);
 const empOf = (id) => DB.employees.find((e) => e.id === id);
+// A guest's name says so wherever it shows: "Pat Kim (guest, FAA)".
+const guestName = (e) => e ? (e.guest ? `${e.name} (guest${e.company ? ", " + e.company : ""})` : e.name) : null;
 const eqOf = (id) => DB.equipment.find((q) => q.id === id);
 function limitOf(q) { const c = catOf(q.cat); const rule = q.mode === "category" ? c.rule : q.mode;
   return { rule, hours: rule === "none" ? null : rule === "hours" ? (q.mode === "hours" ? q.hours : c.hours) : (q.hours ?? c.hours) }; }
@@ -1207,7 +1215,7 @@ const api = {
     return DB.equipment.map((q) => {
       const c = catOf(q.cat), lim = limitOf(q), ext = extOf(q);
       const hoursOut = q.holder ? (now - q.out_at) / HOUR : null;
-      return { ...q, category: c.name, holderName: q.holder ? empOf(q.holder)?.name : null, limit: lim, extended_hours: ext,
+      return { ...q, category: c.name, holderName: q.holder ? guestName(empOf(q.holder)) : null, limit: lim, extended_hours: ext,
         hours_out: hoursOut, is_overdue: !!(q.due_at && q.due_at < now && q.status !== "lost"),
         is_extended: !!(q.holder && ext != null && hoursOut > ext && q.status !== "lost"), problem: problemOf(q.id), loan: loanOf(q.id) };
     });
@@ -1218,18 +1226,25 @@ const api = {
       const q = eqOf(t.eq), by = empOf(t.emp), prev = t.prev ? empOf(t.prev) : null;
       const forOther = prev && by && prev.id !== by.id;
       const description = t.action === "checkout" ? (forOther ? `Checked out (was still with ${prev.name})` : "Checked out")
-        : t.flags.includes("found_lost_item") ? "Returned as found" : forOther ? `Returned for ${prev.name}` : "Returned";
+        : t.flags.includes("found_lost_item") ? "Returned as found" : forOther ? `Returned for ${guestName(prev)}` : "Returned";
       const place = t.source === "dashboard" ? "Dashboard" : DB.stations.find((s) => s.id === t.station)?.name;
-      return { ...t, equipment: q?.name || "Removed item", category: (q && catOf(q.cat)?.name) || "", by: by?.name || "Removed person", byId: by?.id, previous: prev?.name, description, place, forOther };
+      return { ...t, equipment: q?.name || "Removed item", category: (q && catOf(q.cat)?.name) || "", by: guestName(by) || "Removed person", byId: by?.id, previous: guestName(prev), description, place, forOther };
     }).sort((a, b) => b.at - a.at);
   },
   /* equipment_alerts table */
   alerts() { return DB.alerts.map((a) => ({ ...a, equipment: eqOf(a.eq).name, employee: empOf(a.emp)?.name })).sort((a, b) => b.raised_at - a.raised_at); },
   /* employees + station roles */
   employees() {
-    return DB.employees.filter((e) => !e.visitor).map((e) => ({ ...e, out: DB.equipment.filter((q) => q.holder === e.id && q.status !== "lost").length,
+    return DB.employees.filter((e) => !e.visitor && !e.guest).map((e) => ({ ...e, out: DB.equipment.filter((q) => q.holder === e.id && q.status !== "lost").length,
       shiftNames: e.shifts.map((s) => DB.shifts.find((x) => x.id === s)?.name).filter(Boolean),
       last: DB.txns.filter((t) => t.emp === e.id).reduce((m, t) => Math.max(m, t.at), 0) || null }));
+  },
+  /* Guests (migration 49): people without a badge who borrowed something at a station. Shown while they have items out or for 60 days. */
+  guests() {
+    return DB.employees.filter((e) => e.guest).map((e) => {
+      const items = DB.equipment.filter((q) => q.holder === e.id && q.status !== "lost"), tx = DB.txns.filter((t) => t.emp === e.id || t.prev === e.id);
+      return { ...e, items, out: items.length, last: tx.reduce((m, t) => Math.max(m, t.at), 0) || null, lentBy: empOf(e.addedBy)?.name || null };
+    }).filter((g) => g.out || (g.last && Date.now() - g.last < 60 * 86400000)).sort((a, b) => (b.out - a.out) || (b.last - a.last));
   },
   /* station_overview view */
   stations() { return DB.stations.filter((s) => !s.removed).map((s) => ({ ...s, online: !s.revoked && Date.now() - s.last_seen < 5 * MIN })); },
@@ -1414,7 +1429,7 @@ const api = {
   passes() { return (DB.passes || []).slice().sort((a, b) => (!!a.ended - !!b.ended) || (b.ends - a.ends)); },
   async findVisitors(text) {
     text = (text || "").trim().toLowerCase(); if (text.length < 2) return [];
-    return DB.employees.filter((e) => e.active && ((e.number || "").toLowerCase() === text || (e.barcode || "").toLowerCase() === text || (text.length >= 3 && e.name.toLowerCase().includes(text))))
+    return DB.employees.filter((e) => e.active && !e.guest && ((e.number || "").toLowerCase() === text || (e.barcode || "").toLowerCase() === text || (text.length >= 3 && e.name.toLowerCase().includes(text))))
       .slice(0, 8).map((e) => ({ id: e.id, name: e.name, number: e.number, contract_id: e.contract, contract: contractName(e.contract) || null }));
   },
   async addVisitorPass(emp, contract, ends, note) {
@@ -2188,7 +2203,8 @@ function vEmployees() {
   const rows = scope.filter((e) => (show === "inactive" ? !e.active : e.active) && (show !== "shift" || onShiftNow(e)) && (show !== "out" || e.out)
       && (!q || `${e.name} ${e.number} ${e.barcode || ""}`.toLowerCase().includes(q)))
     .sort((a, b) => (b.out - a.out) || a.name.localeCompare(b.name));
-  const pills = [["all", "Everyone", active.length], ["shift", "On shift now", active.filter(onShiftNow).length], ["out", "Has items out", active.filter((e) => e.out).length], ...(inactive ? [["inactive", "Inactive", scope.filter((e) => !e.active).length]] : [])];
+  const guests = api.guests().filter((g) => (!f.empContract || inBranch(g.contract, f.empContract)) && (!q || `${g.name} ${g.company || ""}`.toLowerCase().includes(q)));
+  const pills = [["all", "Everyone", active.length], ["shift", "On shift now", active.filter(onShiftNow).length], ["out", "Has items out", active.filter((e) => e.out).length], ...(api.guests().length ? [["guests", "Guests", guests.length]] : []), ...(inactive ? [["inactive", "Inactive", scope.filter((e) => !e.active).length]] : [])];
   const can = has("people") || has("equipment");
   const more = can ? [`<button role="menuitem" data-act="labOpen" data-k="employees">${ic("tag")}<span><b>Print badge labels</b><small>Barcodes or QR codes</small></span></button>`,
     `<a role="menuitem" href="#import-employees">${ic("upload")}<span><b>Import from a spreadsheet</b><small>Add many people at once</small></span></a>`] : [];
@@ -2199,7 +2215,7 @@ function vEmployees() {
     <div class="filters"><input class="field" type="search" id="empSearch" aria-label="Find a person" placeholder="Find by name or employee #" value="${esc(f.empSearch)}" data-f="empSearch">
       ${DB.contracts?.length ? `<select class="field" id="empContract" aria-label="${esc(CTERM().one)}" data-f="empContract">${contractOptions(f.empContract || "", `All ${CTERM().many.toLowerCase()}`, null, true)}</select>` : ""}
       <div class="pills" role="group" aria-label="Show">${pills.map(([k, l, n]) => `<button class="pill ${show === k ? "on" : ""}" aria-pressed="${show === k}" data-seg="empShow:${k}">${l} <span>${n}</span></button>`).join("")}</div></div>
-    <section class="panel people">${rows.map((e) => { const its = outOf(e), late = its.some((x) => x.is_overdue), role = accessOf(e) ? accessLabel(accessOf(e)) : "Agent";
+    <section class="panel people">${show === "guests" ? guestRows(guests) : rows.map((e) => { const its = outOf(e), late = its.some((x) => x.is_overdue), role = accessOf(e) ? accessLabel(accessOf(e)) : "Agent";
       return `<button class="who prow ${e.active ? "" : "off"}" data-open="employee:${e.id}">
         <span class="av ${late ? "bad" : ""}" aria-hidden="true">${esc(initialsOf(e.name))}</span>
         <span><b>${esc(e.name)}</b><span class="sub">${esc([role, (e.positions || []).length ? posShort(e).join(", ") : "", e.shiftNames.length ? e.shiftNames.join(", ") + " shift" : "", contractName(e.contract), e.number ? "#" + e.number : ""].filter(Boolean).join(" · "))}${e.active ? "" : " · Inactive"}</span></span>
@@ -2207,6 +2223,14 @@ function vEmployees() {
       || (all.length ? emptyBox("search", "Nobody matches", "No one fits this search or filter.", `<button class="btn" data-act="clearEmpFilters">Clear filters</button>`)
         : emptyBox("users", "No people yet", "Add your crew with a name and employee number. Badges can be handed out at the station.",
           has("people") ? `<button class="btn primary" data-act="newEmp">${ic("plus")}Add a person</button><a class="btn" href="#import-employees">${ic("upload")}Import a spreadsheet</a>` : ""))}</section>${vVisitors()}${vDepartments()}`;
+}
+function guestRows(list) {
+  return list.map((g) => { const late = g.items.some((x) => x.is_overdue);
+    return `<button class="who prow" data-open="employee:${g.id}">
+      <span class="av ${late ? "bad" : ""}" aria-hidden="true">${esc(initialsOf(g.name))}</span>
+      <span><b>${esc(g.name)}</b><span class="sub">${esc(["Guest", g.company, g.lentBy ? "lent by " + g.lentBy : "", contractName(g.contract)].filter(Boolean).join(" · "))}</span></span>
+      <span class="has ${late ? "bad" : ""}">${late ? `${esc(g.items.find((x) => x.is_overdue).name)} is overdue` : g.out ? `Has <b>${g.out === 1 ? esc(g.items[0].name) : g.out + " items"}</b>${g.out > 1 ? `<span class="sub">${esc(g.items.map((x) => x.name).join(", "))}</span>` : ""}` : `<span class="muted">Everything back${g.last ? " · " + esc(fmtWhen(g.last)) : ""}</span>`}</span></button>`; }).join("")
+    || emptyBox("users", "No guests right now", "A supervisor or manager lends items to visitors without a badge at the station: Admin menu, then Lend to a guest.");
 }
 // Departments (migration 43): each contract keeps its own list (Delta BW: Cabin, Janitorial, Lav, Sky Club). Positions use them.
 function vDepartments() {
@@ -2911,7 +2935,7 @@ function vSettings() {
 // how it shares and what's in each, and admins and managers ask for changes here.
 function vContracts() {
   const T = CTERM(), tree = api.contracts(), o = DB.org;
-  const count = (id) => ({ st: DB.stations.filter((x) => x.contract === id && !x.revoked).length, emp: DB.employees.filter((x) => x.contract === id && x.active).length,
+  const count = (id) => ({ st: DB.stations.filter((x) => x.contract === id && !x.revoked).length, emp: DB.employees.filter((x) => x.contract === id && x.active && !x.guest).length,
     eq: DB.equipment.filter((x) => x.contract === id && x.status !== "retired").length });
   const rules = (c) => [c.hasKids ? (c.share ? `Badges and equipment work across everything ${c.kind === "location" ? "here" : "under it"}` : c.kind === "location" ? `What's here doesn't share` : `The ${T.many.toLowerCase()} under it don't share`) : "",
     c.move ? "Items move to where they're returned" : ""].filter(Boolean).join(" · ");
@@ -3104,6 +3128,7 @@ function problemsSect(x) {
     ${past.length ? `<details class="past"><summary>Cleared before (${past.length})</summary><div class="list flat">${past.map((p) => problemRow(p, false)).join("")}</div></details>` : ""}</div>`;
 }
 function dEmployee(id) {
+  if (empOf(id)?.guest) return dGuest(id);
   const e = api.employees().find((x) => x.id === id); if (!e) return drawerHead("Not found");
   const items = api.equipment().filter((q) => q.holder === id && q.status !== "lost");
   const hist = api.activity().filter((a) => a.byId === id || a.prev === id).slice(0, 30);
@@ -3135,6 +3160,22 @@ function dEmployee(id) {
       <div class="moreacts" ${moreOpen ? "" : "hidden"}>${more}</div></div>` : ""}
     <div class="sect"><h3>History</h3>${hist.length ? `<div class="hist">${hist.map((x) => `<div class="${x.action === "checkin" ? "in" : ""} ${x.forOther ? "flag" : ""}">
       <time>${esc(fmtWhen(x.at))}</time>${x.byId === id ? `${esc(x.description)} <b>${esc(x.equipment)}</b>` : `<b>${esc(x.by)}</b> returned <b>${esc(x.equipment)}</b> for them`}</div>`).join("")}</div>` : `<p class="muted">No activity yet.</p>`}</div>
+  </div>`;
+}
+function dGuest(id) {
+  const g = { ...empOf(id), ...(api.guests().find((x) => x.id === id) || {}) }, items = api.equipment().filter((q) => q.holder === id && q.status !== "lost");
+  const hist = api.activity().filter((a) => a.byId === id || a.prev === id).slice(0, 30), late = items.filter((q) => q.is_overdue);
+  return drawerHead(esc(g.name), esc(["Guest", g.company].filter(Boolean).join(" · "))) + `<div class="drawer-b">
+    <div class="statcard ${late.length ? "bad" : items.length ? "info" : "ok"}">${items.length ? `<span class="lbl">${late.length ? `${late.length} overdue` : "Borrowed"}</span><b>Has ${items.length === 1 ? esc(items[0].name) : items.length + " items"}</b>` : `<b>Everything is back</b>`}
+      <span>Guests borrow at the station through a supervisor or manager. Anyone can tap the items back in.</span></div>
+    ${items.length ? `<div class="list" style="border:1px solid var(--line);border-radius:10px;margin-bottom:18px">${items.map((q) => `<button class="row" data-open="equipment:${q.id}" style="grid-template-columns:minmax(0,1fr) auto">
+        <span><b>${esc(q.name)}</b><span class="sub">Since ${esc(fmtWhen(q.out_at))}${q.due_at ? ` · ${q.is_overdue ? "was due" : "due"} ` + esc(fmtWhen(q.due_at)) : ""}</span></span>${eqChips(q)}</button>`).join("")}</div>` : ""}
+    <div class="sect"><h3>Details</h3><dl class="kv">
+      <dt>Company or agency</dt><dd>${esc(g.company || "Not given")}</dd>
+      ${g.lentBy ? `<dt>Lent by</dt><dd>${esc(g.lentBy)}</dd>` : ""}
+      ${DB.contracts?.length ? `<dt>At</dt><dd>${esc(contractName(g.contract) || "Whole company")}</dd>` : ""}</dl></div>
+    <div class="sect"><h3>History</h3>${hist.length ? `<div class="hist">${hist.map((x) => `<div class="${x.action === "checkin" ? "in" : ""}">
+      <time>${esc(fmtWhen(x.at))}</time>${x.byId === id ? `Borrowed <b>${esc(x.equipment)}</b>` : `<b>${esc(x.by)}</b> tapped <b>${esc(x.equipment)}</b> back in`}</div>`).join("")}</div>` : `<p class="muted">No activity yet.</p>`}</div>
   </div>`;
 }
 function dReport(key) {
@@ -3259,7 +3300,7 @@ function dShiftForm(id) {
   const x = id ? DB.shifts.find((s) => s.id === id) : { name: "", start: "05:00", end: "13:30", days: null, grace: 15, early: 60, active: true };
   const admin = has("shifts"), sup = has("people"), c = S.confirm;
   const days = x.days || [1, 2, 3, 4, 5, 6, 7];
-  const people = DB.employees.filter((e) => e.active || e.shifts.includes(id)).sort((a, b) => a.name.localeCompare(b.name));
+  const people = DB.employees.filter((e) => !e.guest && (e.active || e.shifts.includes(id))).sort((a, b) => a.name.localeCompare(b.name));
   return drawerHead(id ? (sup ? `Edit ${esc(x.name)} shift` : `${esc(x.name)} shift`) : "Add a shift", id ? `${fmtClock(x.start)} to ${fmtClock(x.end)} · ${esc(daysText(x.days))}` : "Times are in the company's time zone.") + `<div class="drawer-b">
     ${!sup ? `<div class="readonly-note">You have View Only access.</div>` : !admin ? `<div class="readonly-note">Supervisors can change who's on the shift. A manager changes its times.</div>` : ""}
     <form class="fgrid" data-form="shift:${id || ""}"><fieldset ${admin ? "" : "disabled"} class="full fgrid" style="border:0;padding:0;margin:0;min-width:0">
@@ -3753,6 +3794,7 @@ const live = {
         holder: x.current_employee_id, out_at: ms(x.checked_out_at), due_at: ms(x.due_at), lost_at: x.status === "lost" ? ms(x.last_event_at) : null, contract: x.contract_id || null, barcode: x.barcode || null, checklist: x.checklist_id || null })),
       employees: emps.map((e) => ({ id: e.id, first: e.first_name, last: e.last_name, name: [e.first_name, e.last_name].filter(Boolean).join(" "), number: e.employee_number,
         role: e.station_role, active: e.active, badge: e.badge_uid, pin: pinSet.has(e.id), shifts: assigns.filter((a) => a.employee_id === e.id).map((a) => a.shift_id), contract: e.contract_id || null, barcode: e.barcode || null, user: e.user_id || null,
+        guest: !!e.is_guest, company: e.guest_company || null, addedBy: e.guest_added_by || null,
         access: e.access_role || "", custom: e.custom_role_id || null, positions: posRows.filter((p) => p.employee_id === e.id).map((p) => ({ id: p.id, title: p.title, dept: p.department_id || null })) })),
       shifts: shifts.map((s) => ({ id: s.id, name: s.name, start: hhmm(s.start_time), end: hhmm(s.end_time), grace: s.grace_minutes, early: s.early_checkout_minutes, contract: s.contract_id || null,
         days: s.days_of_week && s.days_of_week.length < 7 ? s.days_of_week : null, active: s.active })),

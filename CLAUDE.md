@@ -147,6 +147,14 @@ See README.md for the full product description.
   per-employee `can_badge`. Station `personHtml` uses `p.can_badge ?? manage`; replacing your own badge updates `S.staff.emp.badge_uid`.
   Demo mirrors it (`demo.canBadge`). Roles, PINs and deactivating still need `emp_can_manage`. Dashboard shifts page hides
   not-in-use shifts behind "Show not in use" (`S.f.shiftsUnused`).
+- Guests (migration 49, not run yet): visitors with no badge (FAA, auditors) borrow flashlights, mirrors etc. Station Admin menu "Lend to a guest"
+  (Visitors box; `T.view = "guest"`: name + company (type "upper" keeps capitals) -> capture kind `guestItem` -> `station_lend_guest(..., p_guest,
+  p_name, p_company, p_equipment_uid, p_client_txn_id)` per item; the first call makes the guest, later ones pass `p_guest`). Online only. A guest is
+  an employees row (`is_guest`, `guest_company`, `guest_added_by`, contract = the station's, no badge) so holders, reports and alerts just work;
+  staff login and the dashboard People lists leave them out. Due = end of the shift running at the station (`private.station_shift_now`, the
+  station's contract first), else the item's limit, else midnight. Returns: anyone taps them in; trigger `guest_return_flag` swaps
+  returned_by_other for guest_return. Txn flag 'guest', notes "Lent by <name>". Dashboard: `api.guests()`, People › Guests pill (`guestRows`),
+  `dGuest` (dEmployee hands off), `guestName(e)` = "Pat Kim (guest, FAA)" in holders/activity. Demo: guest g1. Tests: station15, dashboard15.
 - Migration 44: shift names are unique per contract (`shifts_name` index on org, coalesce(contract), name), not per company.
 - Dashboard: `PERMS`, `ROLE_PERMS`, `has(perm)`, `roleLabel`, `roleOptions` ("role:<id>" values), Team page "Your roles" (`vRoles`).
   Console team panel lists the customer's roles in its role picker (`roleName`, `splitRole`).

@@ -741,6 +741,19 @@ const demo = {
     const hours = rule === "none" ? null : rule === "hours" ? (eq.mode === "hours" ? eq.hours : c.hours) : (eq.hours ?? c.hours);
     return { rule, hours };
   },
+  stationShiftNow(contract, at) {   // same as private.station_shift_now (migration 49)
+    const org = this.db.org, tz = org.timezone; let best = null;
+    for (const s of this.db.shifts) {
+      if (!s.active || (s.contract_id && contract && !this.shares(contract, s.contract_id))) continue;
+      for (const k of [0, -1]) {
+        const day = addDays(localDay(at, tz), k); if (s.days && !s.days.includes(isoDow(day))) continue;
+        const start = zoned(day, s.start, tz), end = zoned(s.end < s.start ? addDays(day, 1) : day, s.end, tz);
+        const mine = (s.contract_id || null) === (contract || null);
+        if (at >= start - s.early * 60000 && at < end && (!best || (mine && !best.mine) || (mine === best.mine && end < best.end))) best = { end, name: s.name, mine };
+      }
+    }
+    return best;
+  },
   employeeShiftEnd(empId, at) {
     const org = this.db.org; if (!org.enabled_modules.includes("shifts")) return null;
     const tz = org.timezone; let best = null;
@@ -851,6 +864,31 @@ const demo = {
       return { ok: true, cleared: n, equipment: { id: q.id, name: q.name } };
     },
     /* ---- Staff fobs (same checks as the database's station_staff_* functions) ---- */
+    /* Same as station_lend_guest (migration 49): a supervisor or manager lends an item to a guest with no badge. */
+    station_lend_guest(a) {
+      const ss = demo.staffSession(a, "visitors"); if (!ss.ok) return ss;
+      const st = demo.station(a.p_device_key), m = ss.e;
+      if (!demo.shares(st.contract_id, m.contract_id)) return { ok: false, error: "not_your_station" };
+      const dup = demo.db.txns.find((t) => t.station_id === st.id && t.client_txn_id === a.p_client_txn_id);
+      if (dup) return { ok: true, duplicate: true, transaction_id: dup.id, guest: { id: dup.employee_id } };
+      const name = (a.p_name || "").trim(), co = (a.p_company || "").trim();
+      if (!a.p_guest && (!name || name.length > 80)) return { ok: false, error: "name_required" };
+      if (!a.p_guest && (!co || co.length > 80)) return { ok: false, error: "company_required" };
+      const eq = demo.db.equipment.find((q) => q.nfc_uid === normUid(a.p_equipment_uid)); if (!eq) return { ok: false, error: "unknown_equipment" };
+      if (["lost", "maintenance", "retired"].includes(eq.status)) return { ok: false, error: "item_unavailable", equipment: { id: eq.id, name: eq.name, status: eq.status } };
+      if (eq.current_employee_id) return { ok: false, error: "already_out", equipment: { id: eq.id, name: eq.name }, holder: demo.db.employees.find((x) => x.id === eq.current_employee_id)?.name };
+      const ln = demo.loanOf(eq.id);
+      if (!demo.shares(st.contract_id, eq.contract_id) && !(ln && demo.shares(st.contract_id, ln.to))) return { ok: false, error: "other_contract_item", equipment: { id: eq.id, name: eq.name }, item_contract: demo.cname(eq.contract_id) };
+      let g;
+      if (a.p_guest) { g = demo.db.employees.find((x) => x.id === a.p_guest && x.is_guest); if (!g) return { ok: false, error: "unknown_guest" }; }
+      else demo.db.employees.push(g = { id: "g" + uuid().slice(0, 8), name, is_guest: true, guest_company: co, active: true, badge_uid: null, role: "employee", access: "", pin: null, contract_id: st.contract_id || null });
+      const now = clock.now(), r = demo.recordEvent(eq, g, "checkout", now, st.id, a.p_client_txn_id, true); if (!r.ok) return r;
+      r.flags.push("guest"); const tx = demo.db.txns.find((t) => t.id === r.transaction_id); if (tx) tx.flags = [...(tx.flags || []), "guest"];
+      const sh = demo.stationShiftNow(st.contract_id, now);
+      let due = sh ? sh.end : r.due_at ? null : (() => { const tz = demo.db.org.timezone; return zoned(addDays(localDay(now, tz), 1), "00:00", tz); })();
+      if (due) { eq.due_at = due; r.due_at = new Date(due).toISOString(); r.due_rule = sh ? "shift_end" : "end_of_day"; }
+      return { ...r, shift: sh ? sh.name : null, equipment: { id: eq.id, name: eq.name }, guest: { id: g.id, name: g.name, company: g.guest_company } };
+    },
     /* Same as station_visitor_pass: a manager from this station lets a visitor's badge in until midnight. */
     station_visitor_pass(a) {
       const ss = demo.staffSession(a, "visitors"); if (!ss.ok) return ss;
@@ -871,7 +909,7 @@ const demo = {
       return { ok: true, staff: { id: ss.e.id, name: ss.e.name, role: ss.e.role, access: ss.e.access, role_label: demo.label(ss.e.access), perms: demo.boxes(ss.e.access) }, roles,
         categories: [...demo.db.categories].sort((x, y) => x.sort - y.sort).map((c) => ({ id: c.id, name: c.name,
           names: demo.db.equipment.filter((q) => q.category_id === c.id).map((q) => q.name).sort() })),
-        employees: [...demo.db.employees].sort((x, y) => (y.active - x.active) || x.name.localeCompare(y.name)).map((e) => ({
+        employees: [...demo.db.employees].filter((e) => !e.is_guest).sort((x, y) => (y.active - x.active) || x.name.localeCompare(y.name)).map((e) => ({
           id: e.id, name: e.name, employee_number: e.employee_number, role: e.role, access: e.access, role_label: demo.label(e.access),
           can_manage: e.id !== ss.e.id && demo.canManage(ss.e, e), can_badge: demo.canBadge(ss.e, e), active: e.active, has_badge: !!e.badge_uid, has_pin: !!e.pin })),
         untagged: demo.db.equipment.filter((q) => !q.nfc_uid && q.status !== "retired").map((q) => ({ id: q.id, name: q.name, category: demo.cat(q.category_id)?.name })) };
@@ -1036,7 +1074,7 @@ const demo = {
     } else {
       if (eq.status === "lost") flags.push("found_lost_item");
       else if (!eq.current_employee_id) flags.push("return_not_checked_out");
-      else if (eq.current_employee_id !== emp.id) flags.push("returned_by_other");
+      else if (eq.current_employee_id !== emp.id) flags.push(this.db.employees.find((x) => x.id === eq.current_employee_id)?.is_guest ? "guest_return" : "returned_by_other");
       const ext = this.extendedHours(eq);
       if (eq.checked_out_at && ext != null && when - eq.checked_out_at > ext * 3600000) flags.push("returned_after_extended");
     }
@@ -1653,7 +1691,7 @@ function wkPress(k) {
   let v = W.form[fd.k] || "";
   if (k === "NEXT") { const i = fields.indexOf(fd); if (fields[i + 1]) W.field = fields[i + 1].k; else return saveAdmin(); }
   else if (k === "DEL") v = v.slice(0, -1);
-  else if (k === "SPACE") { if (fd.type === "text" && v && !v.endsWith(" ")) v += " "; }
+  else if (k === "SPACE") { if ((fd.type === "text" || fd.type === "upper") && v && !v.endsWith(" ")) v += " "; }
   else if (fd.type === "pin") { if (/^[0-9]$/.test(k) && v.length < 8) v += k; }
   else if (v.length < 40) v += v && !v.endsWith(" ") && !v.endsWith("-") ? k.toLowerCase() : k;
   W.form[fd.k] = v; W.err = ""; renderMain();
@@ -2398,6 +2436,7 @@ function formFields() {
     { k: "asset", label: "Asset tag", type: "code", optional: true },
   ];
   if (T.view === "setPin") return [{ k: "pin", label: "New PIN", type: "pin" }];
+  if (T.view === "guest") return [{ k: "name", label: "Guest's name", type: "text" }, { k: "company", label: "Company or agency", type: "upper" }];
   return [];
 }
 const roleInfo = (v) => !v ? { value: "", label: "Agent", station: false } : (S.staff?.data.roles || []).find((r) => r.value === v) || { value: v, label: v, station: true };
@@ -2426,7 +2465,7 @@ function kbPress(k) {
     const i = fields.indexOf(fd); const nx = fields.slice(i + 1).find((x) => !["role", "category"].includes(x.type));
     if (nx) T.field = nx.k; else return staffPrimary();
   } else if (k === "DEL") v = v.slice(0, -1);
-  else if (k === "SPACE") { if (fd.type === "text" && v && !v.endsWith(" ")) v += " "; }
+  else if (k === "SPACE") { if ((fd.type === "text" || fd.type === "upper") && v && !v.endsWith(" ")) v += " "; }
   else if (fd.type === "pin") { if (/^[0-9]$/.test(k) && v.length < 8) v += k; }
   else if (v.length < 40) v += fd.type === "text" && v && !v.endsWith(" ") && !v.endsWith("-") ? k.toLowerCase() : k;
   T.form[fd.k] = v; setMsg(); renderMain();
@@ -2442,6 +2481,12 @@ function staffPrimary() {
     if (!f.category) { T.field = "category"; setMsg("bad", "Pick a category."); return renderMain(); }
     if (!(f.name || "").trim()) { T.field = "name"; setMsg("bad", "Enter a name."); return renderMain(); }
     T.capture = { kind: "newTag" }; T.field = null; setMsg(); return renderMain();
+  }
+  if (T.view === "guest") {
+    if (!(f.name || "").trim()) { T.field = "name"; setMsg("bad", "Enter the guest's name."); return renderMain(); }
+    if (!(f.company || "").trim()) { T.field = "company"; setMsg("bad", "Enter their company or agency, like FAA."); return renderMain(); }
+    T.lend = { id: null, name: f.name.trim(), company: f.company.trim(), items: [] };
+    T.capture = { kind: "guestItem" }; T.field = null; setMsg(); return renderMain();
   }
   if (T.view === "setPin") {
     if (!validPin(f.pin)) { setMsg("bad", "PINs are 4 to 8 digits."); return renderMain(); }
@@ -2465,10 +2510,11 @@ function renderStaff(el) {
       ${sCan("equipment") ? `<button class="tile" data-act="addEq"><b>Add ${esc(term().equipment.toLowerCase())}</b><span>Name, then its tag or barcode</span></button>` : ""}
       ${sCan("status") || sCan("equipment") ? `<button class="tile" data-act="item"><b>${esc(term().equipment)} status</b><span>Lost, out of service, new tag</span></button>` : ""}
       ${sCan("people") || sCan("remove_people") ? `<button class="tile" data-act="people"><b>Employees</b><span>${(T.data.roles || []).length ? "Roles, PINs, badges" : "Replace a lost badge"}${sCan("remove_people") ? ", deactivate" : ""}</span></button>` : ""}
+      ${sCan("visitors") ? `<button class="tile" data-act="guest"><b>Lend to a guest</b><span>Flashlights, mirrors and more for visitors without a badge</span></button>` : ""}
       <button class="tile" data-act="station"><b>Station</b><span>${admin ? "Wi-Fi, server, sync, unpair" : "Sync and connection"}</span></button>
       <button class="tile primary" data-act="checkout"><b>Check out ${esc(term().equipment.toLowerCase())}</b><span>Use your fob like a badge</span></button>
     </div>`;
-  else if (["addEmp", "addEq", "setPin"].includes(T.view)) body = formHtml();
+  else if (["addEmp", "addEq", "setPin", "guest"].includes(T.view)) body = formHtml();
   else if (T.view === "item") body = itemHtml();
   else if (T.view === "lend") body = lendHtml();
   else if (T.view === "people") body = `<div class="people fit" data-fit=",dense,dense tight">${T.data.employees.map((e) =>
@@ -2495,7 +2541,7 @@ function formHtml() {
     return `<button class="fld ${x.k === T.field ? "on" : ""} ${x.type === "role" || x.type === "category" ? "choice" : ""}" data-field="${x.k}"><small>${esc(x.label)}</small>
       <span class="v">${v ? esc(v) : x.optional ? "<i>Optional</i>" : ""}</span></button>`;
   }).join("");
-  const action = T.view === "addEmp" ? "Next: badge or barcode" : T.view === "addEq" ? "Next: tag or barcode" : "Save PIN";
+  const action = T.view === "addEmp" ? "Next: badge or barcode" : T.view === "addEq" ? "Next: tag or barcode" : T.view === "guest" ? "Next: tap the items" : "Save PIN";
   let right;
   if (fd.type === "role") right = `<div class="picks" style="grid-template-columns:1fr">${[roleInfo(""), ...(T.data.roles || [])].map((r) =>
       `<button class="pickb ${(T.form.role || "") === r.value ? "on" : ""}" data-pick="role:${esc(r.value)}">${esc(r.label)}<small>${
@@ -2518,6 +2564,15 @@ function captureHtml() {
     replaceBadge: ["Tap the replacement badge", `For ${T.person?.name}. Their old badge stops working.`, ""],
     replaceTag: ["Tap the replacement tag", `For ${T.item?.equipment.name}. The old tag stops working.`, ""],
   }[c.kind];
+  if (c.kind === "guestItem") {
+    const G = T.lend, last = G.items[G.items.length - 1];
+    return `<div class="capture"><div class="rings" aria-hidden="true"><span></span><span></span><span></span>${BADGE_SVG}</div>
+      <div><h3>${G.items.length ? "Tap the next item, or finish" : "Tap the items to lend"}</h3>
+        <p>Lending to <b>${esc(G.name)}</b> (${esc(G.company)}).${last?.due ? ` Due back by ${esc(fmtTime(last.due))}${last.shift ? `, the end of the ${esc(last.shift)} shift` : ""}.` : ""}</p>
+        ${G.items.length ? `<div class="cap-slots">${G.items.map((x) => `<div class="cap-slot got"><span class="ck" aria-hidden="true">✓</span><span><b>${esc(x.name)}</b><small>Lent</small></span></div>`).join("")}</div>` : ""}
+        ${T.busy ? `<p><b>Saving…</b></p>` : ""}<div class="row" style="display:flex;gap:1cqw;flex-wrap:wrap">
+          ${G.items.length ? `<button class="sbtn primary" data-act="guestDone">Done</button>` : `<button class="sbtn" data-act="cancelCapture">Cancel</button>`}</div></div></div>`;
+  }
   if (c.kind === "newBadge" || c.kind === "newTag") {
     const emp = c.kind === "newBadge", who = emp ? [f.first, f.last].filter(Boolean).join(" ") : f.name, any = c.uid || c.code;
     const slot = (label, v, hint) => `<div class="cap-slot ${v ? "got" : ""}"><span class="ck" aria-hidden="true">${v ? "✓" : ""}</span><span><b>${label}</b><small>${v ? esc(v) : hint}</small></span></div>`;
@@ -2549,6 +2604,21 @@ async function handleCapture(uid) {
     beep("ok"); setMsg();
     if (c.uid && c.code) return saveCapture();
     return renderMain();
+  } else if (c.kind === "guestItem") {
+    const cache = S.saved.cache || { employees: [], equipment: [] }, code = uidToCode(uid);
+    if (cache.employees.some((x) => x.badge_uid === uid || (code && x.barcode === code))) { beep("bad"); setMsg("bad", "That's a badge. Tap the items you're lending."); return renderMain(); }
+    const item = code ? cache.equipment.find((x) => x.barcode === code) : null;
+    const G = T.lend;
+    r = await staffCall("station_lend_guest", { p_guest: G.id, p_name: G.name, p_company: G.company, p_equipment_uid: item?.nfc_uid || uid, p_client_txn_id: uuid() });
+    if (!S.staff) return;
+    if (r.ok) {
+      G.id = r.guest?.id || G.id; G.items.push({ name: r.equipment?.name || "Item", due: r.due_at, shift: r.shift });
+      beep("ok"); setMsg("ok", `${r.equipment?.name || "Item"} lent to ${G.name}.`); return renderMain();
+    }
+    const why = { unknown_equipment: "That tag isn't registered. Tap a registered item.", already_out: `${r.equipment?.name} is checked out to ${r.holder || "someone"}. It has to come back first.`,
+      item_unavailable: `${r.equipment?.name} is out of service and can't be lent.`, other_contract_item: `${r.equipment?.name} belongs to ${r.item_contract || "another group"} and can't be lent here.`,
+      not_your_station: "Only a supervisor or manager from this station can lend here.", offline: "No connection. Lending needs the internet; try again in a moment." }[r.error] || "That didn't work. Try again.";
+    beep("bad"); setMsg("bad", why); return renderMain();
   } else if (c.kind === "item") {
     T.busy = true; renderMain();
     try { r = await call("station_item_status", { p_device_key: S.saved.deviceKey, p_equipment_uid: uid }); } catch { r = { ok: false, error: "offline" }; }
@@ -2782,6 +2852,9 @@ document.addEventListener("click", async (e) => {
   if (a === "checkout") { const emp = T.emp; S.staff = null; return startSession({ id: emp.id, name: emp.name, badge_uid: emp.badge_uid, role: emp.role }); }
   if (a === "primary") return staffPrimary();
   if (a === "saveCapture") return saveCapture();
+  if (a === "guest") { Object.assign(T, { view: "guest", form: {}, field: "name", capture: null, lend: null }); setMsg(); return renderMain(); }
+  if (a === "guestDone") { const G = T.lend, last = G.items[G.items.length - 1], n = G.items.length;
+    return staffDone(`Lent to ${G.name}`, `${n} item${n === 1 ? "" : "s"}${last?.due ? `, due back by ${fmtTime(last.due)}${last.shift ? ` (end of the ${last.shift} shift)` : ""}` : ""}. When they bring ${n === 1 ? "it" : "them"} back, tap your badge and the ${n === 1 ? "item" : "items"} like any return.`, "guest", "Lend to another guest"); }
   if (a === "clearCapture") { T.capture.uid = null; T.capture.code = null; setMsg(); return renderMain(); }
   if (a === "cancelCapture") {
     const back = T.capture.kind === "item" || T.capture.kind === "newBadge" || T.capture.kind === "newTag" ? null : T.view;
