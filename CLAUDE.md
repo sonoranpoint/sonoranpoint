@@ -176,6 +176,9 @@ See README.md for the full product description.
   "Accounts" (`accountsPanel`) + "Make it an account" on contract rows, account page `#account/<id>` (`vAccount`: stations, who can see it
   with a whole-company warning, master cards, Account form `account2`, stop billing separately), account trials in `attention()`.
   Dashboard: `my_accounts(org)` -> `DB.accounts`; `accountNote()` shows a paused account / trial ending this week. Tests: console_accounts, dashboard15.
+  Master cards belong to accounts: account page "Master cards" (`acctMasters`, form `acctmaster`, contract = the account, label "<account> master card N";
+  whole-company cards flagged there); company page says which account each card is for. Migration 51 also redefines `station_add_master_card`:
+  a spare made at a station gets the station's contract (label from its account), else the Admin's contract.
 - Migration 44: shift names are unique per contract (`shifts_name` index on org, coalesce(contract), name), not per company.
 - Dashboard: `PERMS`, `ROLE_PERMS`, `has(perm)`, `roleLabel`, `roleOptions` ("role:<id>" values), Team page "Your roles" (`vRoles`).
   Console team panel lists the customer's roles in its role picker (`roleName`, `splitRole`).

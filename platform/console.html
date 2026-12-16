@@ -747,7 +747,7 @@ function buildDemo() {
         history: [{ version: "1.0", at: now - 18 * DAY, name: c.contact_name || "Their admin", email: c.contact_email || "", ip: "203.0.113.7" }] }
     : { current: "1.0", required: "1.0", needs: true, accepted: null, history: [] }; });
   // Master cards (migration 50): one ships with each unit; tech cards are ours and open any station's settings.
-  customers.forEach((c, i) => { c.masters = i === 0 ? [{ id: "mc1", label: "Master card 1", tag: "04AC00000001", contract: null, added: now - 20 * DAY }] : []; });
+  customers.forEach((c, i) => { c.masters = i === 0 ? [{ id: "mc1", label: "Delta BW master card 1", tag: "04AC00000001", contract_id: "dbw", contract: "Delta BW", added: now - 20 * DAY }] : []; });
   const techCards = [{ id: "tc1", label: "Dez", tag: "04EC00000001", added: now - 30 * DAY, last_used: now - 2 * DAY, last_station: "Equipment Room 01 · " + customers[0].name }];
   // Accounts (migration 51): a contract billed on its own, under the company. Demo: Delta BW on a trial.
   const accounts = [{ id: "dbw", org_id: customers[0].id, org_name: customers[0].name, name: "Delta BW", parent_id: "bw", path: "BW › Delta BW", status: "trial", plan: "pilot",
@@ -1066,7 +1066,7 @@ const api = {
     if (d.pin !== d.pin2) return { ok: false, error: "The two PINs don't match." };
     if (c.masters.some((m) => m.tag === tag) || DB.techCards.some((t) => t.tag === tag)) return { ok: false, error: MC_ERR.badge_in_use };
     const label = (d.label || "").trim() || `Master card ${c.masters.length + 1}`;
-    c.masters.push({ id: uid("mc"), label, tag, contract: d.contract ? (c.contracts || []).find((x) => x.id === d.contract)?.name || null : null, added: Date.now() });
+    c.masters.push({ id: uid("mc"), label, tag, contract_id: d.contract || null, contract: d.contract ? (c.contracts || []).find((x) => x.id === d.contract)?.name || null : null, added: Date.now() });
     log(c, "master card added", label); return { ok: true, label };
   },
   removeMasterCard(org, id) { const c = custOf(org), m = c?.masters.find((x) => x.id === id); if (!m) return { ok: false, error: "Already gone." };
@@ -2429,6 +2429,25 @@ function accountsPanel(c) {
 }
 const ctSubtree = (c, id) => { const out = [id]; for (let i = 0; i < out.length && i < 500; i++) (c.contracts || []).filter((k) => k.parent_id === out[i]).forEach((k) => out.push(k.id)); return out; };
 const ctUp = (c, id) => { const out = []; let k = (c.contracts || []).find((x) => x.id === id), n = 0; while (k && n++ < 50) { out.push(k.id); k = (c.contracts || []).find((x) => x.id === k.parent_id); } return out; };
+// An account's own master cards (contract = the account or under it). Cards for the whole company also open its stations: flagged.
+function acctMasters(a, c, cards) {
+  const own = cards.filter((m) => m.contract_id), wide = cards.filter((m) => !m.contract_id);
+  const row = (m) => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(m.label)}</b><span class="sub"><span class="mono">${esc(fmtTag(m.tag))}</span>${m.contract_id && m.contract_id !== a.id ? ` · ${esc(m.contract)}` : ""}${m.added ? ` · added ${esc(fmtDate(m.added))}` : ""}</span></span>
+    <button class="btn sm" data-act="dropMaster" data-id="${esc(m.id)}">Turn off</button></div>`;
+  return `<section class="panel"><div class="panel-h"><h2>Master cards</h2><span class="chip ${own.length ? "ok" : "warn"}">${own.length || "None"}</span></div>
+    <div class="panel-b" style="display:flex;flex-direction:column;gap:10px">
+      <p class="muted" style="margin:0;font-size:13.5px">Cards with their own PIN that open the Admin menu on ${esc(a.name)}'s stations only. Ship one with each of its units; its Admins can add spares at a station.</p>
+      ${own.length ? `<div class="list" style="border:1px solid var(--line);border-radius:10px">${own.map(row).join("")}</div>` : ""}
+      ${wide.length ? `<p style="margin:0;font-size:13.5px;color:var(--bad)"><b>${wide.length} whole-company card${wide.length === 1 ? "" : "s"} also open${wide.length === 1 ? "s" : ""} ${esc(a.name)}'s stations:</b> ${esc(wide.map((m) => m.label).join(", "))}. Turn ${wide.length === 1 ? "it" : "them"} off on <a href="#customer/${esc(c.id)}">${esc(c.name)}'s page</a> if that's not right.</p>` : ""}
+      <form class="fgrid" data-form="acctmaster" style="grid-template-columns:1fr 1fr">
+        <label style="grid-column:1/-1">Tag ID<small>Tap the card on any station: it shows the tag ID.</small><input class="field mono" name="tag" required placeholder="04:A1:B2:C3:D4:E5:F6" autocomplete="off"></label>
+        <label>PIN<small>4 to 8 digits</small><input class="field" name="pin" inputmode="numeric" pattern="[0-9]{4,8}" required autocomplete="new-password" type="password"></label>
+        <label>PIN again<input class="field" name="pin2" inputmode="numeric" pattern="[0-9]{4,8}" required autocomplete="new-password" type="password"></label>
+        <label style="grid-column:1/-1">Name<small>Optional</small><input class="field" name="label" maxlength="60" placeholder="${esc(a.name)} master card ${own.length + 1}"></label>
+        <div class="err" role="alert" style="grid-column:1/-1">${S.formErr?.form === "acctmaster" ? esc(S.formErr.text) : ""}</div>
+        <div class="actions" style="grid-column:1/-1"><button class="btn primary">Add master card</button></div></form>
+    </div></section>`;
+}
 function vAccount() {
   const a = api.account(S.id), c = custOf(a.org_id); if (!c) return `<div class="empty">That company isn't loaded yet.</div>`;
   const sub = ctSubtree(c, a.id), up = ctUp(c, a.id), cf = S.confirm;
@@ -2449,7 +2468,7 @@ function vAccount() {
         ${whole.length ? `<div class="panel-b" style="color:var(--bad);font-size:13.5px;padding-bottom:0"><b>${whole.length} ${whole.length === 1 ? "person" : "people"} at ${esc(c.name)} with whole-company access can see and change this account.</b> Give them only the locations or contracts they run on the company page if that's not right.</div>` : ""}
         <div class="list">${people.map((m) => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span>${m.name ? `<b>${esc(m.name)}</b><span class="sub">${esc(m.email)}</span>` : `<b>${esc(m.email)}</b>`}</span><span class="chip ${m.whole_company ? "warn" : "quiet"}">${m.whole_company ? "Whole company" : esc(MEMBER_ROLE[m.role] || m.role)}</span></div>`).join("")
           || `<div class="empty">Nobody yet. Invite a lead for ${esc(a.name)} on <a href="#customer/${esc(c.id)}">${esc(c.name)}'s page</a>.</div>`}</div></section>
-      ${c.masters ? `<section class="panel"><div class="panel-h"><h2>Master cards</h2><span class="chip ${cards.length ? "ok" : "warn"}">${cards.length || "None"}</span></div><div class="list">${cards.map((m) => `<div class="row"><span><b>${esc(m.label)}</b><span class="sub">${m.contract ? esc(m.contract) : `Whole ${esc(c.name)}`}</span></span></div>`).join("") || `<div class="empty">None. Add one on <a href="#customer/${esc(c.id)}">${esc(c.name)}'s page</a> to ship with their unit.</div>`}</div></section>` : ""}
+      ${c.masters ? acctMasters(a, c, cards) : ""}
     </div><div class="stack">
       <section class="panel"><div class="panel-h"><h2>Account</h2></div>
         <form class="panel-b fgrid" data-form="account2">
@@ -2474,9 +2493,9 @@ function custMasters(c) {
   const contracts = c.contracts || [];
   return `<section class="panel"><div class="panel-h"><h2>Master cards</h2><span class="chip ${c.masters.length ? "ok" : "warn"}">${c.masters.length || "None"}</span></div>
     <div class="panel-b" style="display:flex;flex-direction:column;gap:10px">
-      <p class="muted" style="margin:0;font-size:13.5px">A card with its own PIN that opens the Admin menu on all their stations. Ship one with each unit; their Admins can add spares at a station.</p>
+      <p class="muted" style="margin:0;font-size:13.5px">${(api.accounts(c.id) || []).length ? `Each account has its own master cards: add them on the account's page (${(api.accounts(c.id) || []).map((a) => `<a href="#account/${esc(a.id)}">${esc(a.name)}</a>`).join(", ")}). Cards added here with "All their stations" open <b>every</b> account's stations.` : "A card with its own PIN that opens the Admin menu on all their stations. Ship one with each unit; their Admins can add spares at a station."}</p>
       ${c.masters.length ? `<div class="list" style="border:1px solid var(--line);border-radius:10px">${c.masters.map((m) => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto">
-        <span><b>${esc(m.label)}</b><span class="sub"><span class="mono">${esc(fmtTag(m.tag))}</span>${m.contract ? ` · ${esc(m.contract)}` : ""} · added ${esc(fmtDate(m.added))}</span></span>
+        <span><b>${esc(m.label)}</b><span class="sub"><span class="mono">${esc(fmtTag(m.tag))}</span> · ${m.contract ? esc(m.contract) : `<b style="color:var(--warn)">all their stations</b>`} · added ${esc(fmtDate(m.added))}</span></span>
         <button class="btn sm" data-act="dropMaster" data-id="${esc(m.id)}">Turn off</button></div>`).join("")}</div>` : ""}
       <form class="fgrid" data-form="master" style="grid-template-columns:1fr 1fr">
         <label style="grid-column:1/-1">Tag ID<small>Tap the card on any station: it shows the tag ID. Or use a USB NFC reader here.</small><input class="field mono" name="tag" required placeholder="04:A1:B2:C3:D4:E5:F6" autocomplete="off"></label>
@@ -2987,7 +3006,7 @@ document.addEventListener("click", async (e) => {
   if (a === "makeAccount") { const r = await api.saveAccount(t.dataset.id, { status: "trial", trial_days: 30 }); if (!r.ok) return toast(r.error); toast("Account made: 30-day trial"); location.hash = "#account/" + t.dataset.id; return; }
   if (a === "askRmAccount") { S.confirm = "rmAccount"; return render(); }
   if (a === "doRmAccount") { const acc = api.account(S.id), r = await api.removeAccount(S.id); S.confirm = null; if (!r.ok) return toast(r.error); toast("Billed with the company again"); location.hash = "#customer/" + acc.org_id; return; }
-  if (a === "dropMaster") { const r = await api.removeMasterCard(S.id, t.dataset.id); toast(r.ok ? "Master card turned off" : r.error); return render(); }
+  if (a === "dropMaster") { const r = await api.removeMasterCard(S.route === "account" ? api.account(S.id).org_id : S.id, t.dataset.id); toast(r.ok ? "Master card turned off" : r.error); return render(); }
   if (a === "dropTech") { const r = await api.revokeTechCard(t.dataset.id); toast(r.ok ? "Tech card turned off" : r.error); return render(); }
   if (a === "setPass") { S.ready = false; AUTH.view = "newpass"; AUTH.err = ""; return renderAuth(); }
 });
@@ -3068,6 +3087,12 @@ async function onSubmit(f, kind, fd, d) {
       contact_name: d.contact_name, contact_email: d.contact_email, contact_phone: d.contact_phone, notes: d.notes });
     if (!r.ok) { S.formErr = { form: "account2", text: r.error }; return render(); }
     S.formErr = null; toast("Account saved"); return render();
+  }
+  if (kind === "acctmaster") {
+    const a = api.account(S.id), own = (custOf(a.org_id).masters || []).filter((m) => m.contract_id && ctSubtree(custOf(a.org_id), a.id).includes(m.contract_id)).length;
+    const r = await api.addMasterCard(a.org_id, { ...d, label: (d.label || "").trim() || `${a.name} master card ${own + 1}`, contract: a.id });
+    if (!r.ok) { S.formErr = { form: "acctmaster", text: r.error }; return render(); }
+    S.formErr = null; toast(`${r.label} added`); return render();
   }
   if (kind === "master") {
     const r = await api.addMasterCard(S.id, d); if (!r.ok) { S.formErr = { form: "master", text: r.error }; return render(); }

@@ -17,7 +17,7 @@ const submit = async (form) => { doc.querySelector(`[data-form="${form}"]`).disp
   await sleep(100);
   const id = E("DB.customers[0].id");
   await go("#customer/" + id);
-  check(/Master cards/.test(page()) && /Master card 1/.test(page()) && /04:AC:00:00:00:01/.test(page()), "the customer page lists their master cards");
+  check(/Master cards/.test(page()) && /master card 1/i.test(page()) && /04:AC:00:00:00:01/.test(page()), "the customer page lists their master cards");
   fill("master", { tag: "04:A1:B2:C3:D4:E5:F6", pin: "4321", pin2: "4321" }); await submit("master");
   check(E(`custOf('${id}').masters.length`) === 2 && /Master card 2/.test(page()), "add a master card to ship with a unit");
   fill("master", { tag: "04A1B2C3D4E5F6", pin: "4321", pin2: "4321" }); await submit("master");

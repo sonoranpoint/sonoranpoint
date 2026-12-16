@@ -875,7 +875,7 @@ const demo = {
       const own = demo.uidOwner(uid); if (own) return { ok: false, error: own.kind === "badge" ? "badge_in_use" : "tag_in_use" };
       if ((demo.db.techCards || []).some((t) => t.uid === uid && !t.revoked)) return { ok: false, error: "tech_card" };
       const n = demo.db.employees.filter((e) => e.master).length + 1, label = (a.p_label || "").trim() || "Master card " + n;
-      const e = { id: "mc" + randHex(4), employee_number: null, name: label, badge_uid: uid, active: true, access: "owner", role: "admin", pin: a.p_new_pin, master: true, contract_id: ss.e.contract_id || null };
+      const e = { id: "mc" + randHex(4), employee_number: null, name: label, badge_uid: uid, active: true, access: "owner", role: "admin", pin: a.p_new_pin, master: true, contract_id: demo.station(a.p_device_key)?.contract_id || ss.e.contract_id || null };   // the station's contract (its account) first
       demo.db.employees.push(e); demo.log(ss.e, `added master card ${label}`);
       return { ok: true, card: { id: e.id, label } };
     },

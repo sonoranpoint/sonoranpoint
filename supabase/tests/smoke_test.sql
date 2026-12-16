@@ -2145,6 +2145,15 @@ select pg_temp.ok(pg_temp.raises($$select platform_accounts(null)$$), 'customers
 select set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-0000-0000-000000000001', false) \g /dev/null
 select pg_temp.ok(my_accounts('00000000-0000-0000-0000-00000000d3e0')->0->>'status' = 'trial', 'a whole-company admin sees the account''s trial');
 select set_config('request.jwt.claim.sub', '99999999-0000-0000-0000-000000000009', false) \g /dev/null
+reset role;
+select station_add_master_card(:'key4', '04BA0000000B', '1357', '04AD00000051', '5151') as m51 \gset
+select pg_temp.ok((:'m51'::jsonb->'card'->>'contract_id')::uuid = :'dbw' and :'m51'::jsonb->'card'->>'label' like 'Delta BW master card%',
+                  'a spare master card made at a Delta BW station belongs to Delta BW');
+select private.make_master_card('00000000-0000-0000-0000-00000000d3e0', :'dbw', null, '04AD00000052', '5252')->'card'->>'id' as m52 \gset
+select pg_temp.ok((select contract_id from employees where id = :'m52') = :'dbw',
+                  'master cards can be made for one account');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '99999999-0000-0000-0000-000000000009', false) \g /dev/null
 select pg_temp.ok((platform_remove_account(:'dbw')->>'ok')::boolean, 'the account can go back under the company');
 reset role;
 delete from org_members where user_id = '51510000-0000-0000-0000-000000000051';

@@ -298,3 +298,24 @@ begin
     raise notice 'pg_cron not available: call private.account_trials() every minute another way';
   end if;
 end $$;
+
+-- Master cards belong to an account: a spare made at a station gets the station's contract (its account), not the whole company.
+-- (Same as migration 50 otherwise; a station with no contract still uses the Admin's own contract.)
+create or replace function public.station_add_master_card(p_device_key text, p_badge_uid text, p_pin text, p_new_uid text, p_new_pin text, p_label text default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare ss jsonb; m public.employees; s public.stations; acc private.contract_accounts; v_label text := nullif(btrim(coalesce(p_label, '')), ''); v_n int;
+begin
+  ss := private.staff_with(p_device_key, p_badge_uid, p_pin, 'stations');
+  if not (ss->>'ok')::boolean then return ss; end if;
+  select * into m from public.employees where id = (ss->'staff'->>'id')::uuid;
+  s := private.station_from_key(p_device_key);
+  if v_label is null and s.contract_id is not null then
+    acc := private.account_for(s.contract_id);
+    if acc.contract_id is not null then
+      select count(*) + 1 into v_n from public.employees e where e.org_id = m.org_id and e.is_master_card
+        and e.contract_id = any (private.contract_subtree(acc.contract_id));
+      v_label := (select name from public.contracts where id = acc.contract_id) || ' master card ' || v_n;
+    end if;
+  end if;
+  return private.make_master_card(m.org_id, coalesce(s.contract_id, m.contract_id), v_label, p_new_uid, p_new_pin);
+end $$;

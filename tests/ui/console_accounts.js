@@ -31,11 +31,16 @@ const submit = async (form) => { doc.querySelector(`[data-form="${form}"]`).disp
   check(/real email/.test(page()), "a bad email is refused");
   fill("account2", { status: "trial", trial_ends_at: "2027-02-01", contact_email: "lead@deltabw.example" }); await submit("account2");
   check(E("api.account('dbw').status") === "trial" && new Date(E("api.account('dbw').trial_ends_at")).getUTCFullYear() === 2027, "back on trial, with a new end date");
+  check(/Delta BW master card 1/.test(page()), "the account page lists its own master cards");
+  fill("acctmaster", { tag: "04:A1:B2:C3:D4:E5:F7", pin: "2580", pin2: "2580" }); await submit("acctmaster");
+  check(E(`custOf('${org}').masters.some(m => m.contract_id === 'dbw' && m.label === 'Delta BW master card 2')`), "a master card added there belongs to the account");
   await go("#customer/" + org);
   doc.querySelector('[data-act="makeAccount"][data-id="ubw"]').click(); await sleep(60);
   check(E("location.hash") === "#account/ubw" && E("api.account('ubw').status") === "trial" && E("api.account('ubw').trial_ends_at") > Date.now() + 29 * 864e5, "Make it an account starts a 30-day trial and opens it");
   doc.querySelector('[data-act="askRmAccount"]').click(); await sleep(20); doc.querySelector('[data-act="doRmAccount"]').click(); await sleep(60);
   check(!E("api.account('ubw')") && E("location.hash") === "#customer/" + org, "stop billing it on its own");
+  E(`custOf('${org}').masters.push({ id: "wide", label: "Spare", tag: "04FF00000001", contract_id: null, contract: null, added: Date.now() })`); await go("#account/dbw");
+  check(/1 whole-company card also opens Delta BW's stations/.test(page()), "a whole-company card is flagged on the account page");
   check(errors.length === 0, "no script errors " + errors.join(";"));
   process.exit();
 })().catch((e) => { console.log("CRASH", e.stack); process.exit(1); });
