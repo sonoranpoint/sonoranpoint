@@ -26,7 +26,7 @@ See README.md for the full product description.
 - Push to `main` → GitHub Actions runs `tests/run.sh db`, `ui` and `live` (PostgREST downloaded in CI), then deploys app + console to Cloudflare Pages
   (projects `sonoranpoint-app`, `sonoranpoint-console`, `sonoranpoint-site`).
 - Database changes are NOT automatic. Add a new migration file (never edit one already run on the live
-  project), then tell Dez to run it in the Supabase SQL editor. Migrations 1–48 have been run (47 and 48 confirmed 2026-12-11; 
+  project), then tell Dez to run it in the Supabase SQL editor. Migrations 1–50 have been run (49 and 50 confirmed 2026-12-16; 
   ask if unsure). Alert emails are live (Resend key in Vault, first send
   confirmed 2026-10-20).
 - Station changes reach the Pis by themselves: every deploy publishes `app.sonoranpoint.com/station-release/latest.json` + a zip
@@ -147,7 +147,7 @@ See README.md for the full product description.
   per-employee `can_badge`. Station `personHtml` uses `p.can_badge ?? manage`; replacing your own badge updates `S.staff.emp.badge_uid`.
   Demo mirrors it (`demo.canBadge`). Roles, PINs and deactivating still need `emp_can_manage`. Dashboard shifts page hides
   not-in-use shifts behind "Show not in use" (`S.f.shiftsUnused`).
-- Guests (migration 49, not run yet): visitors with no badge (FAA, auditors) borrow flashlights, mirrors etc. Station Admin menu "Lend to a guest"
+- Guests (migration 49): visitors with no badge (FAA, auditors) borrow flashlights, mirrors etc. Station Admin menu "Lend to a guest"
   (Visitors box; `T.view = "guest"`: name + company (type "upper" keeps capitals) -> capture kind `guestItem` -> `station_lend_guest(..., p_guest,
   p_name, p_company, p_equipment_uid, p_client_txn_id)` per item; the first call makes the guest, later ones pass `p_guest`). Online only. A guest is
   an employees row (`is_guest`, `guest_company`, `guest_added_by`, contract = the station's, no badge) so holders, reports and alerts just work;
@@ -155,7 +155,7 @@ See README.md for the full product description.
   station's contract first), else the item's limit, else midnight. Returns: anyone taps them in; trigger `guest_return_flag` swaps
   returned_by_other for guest_return. Txn flag 'guest', notes "Lent by <name>". Dashboard: `api.guests()`, People › Guests pill (`guestRows`),
   `dGuest` (dEmployee hands off), `guestName(e)` = "Pat Kim (guest, FAA)" in holders/activity. Demo: guest g1. Tests: station15, dashboard15.
-- Master cards and tech cards (migration 50, not run yet). Company master card = an employees row (`is_master_card`, access_role owner,
+- Master cards and tech cards (migration 50). Company master card = an employees row (`is_master_card`, access_role owner,
   no number, label in first_name) so staff_session/staff_with work unchanged; full Admin menu with its own PIN, no Check out, hidden from
   every people list (station login list, dashboard `api.employees`, search, counts). Made by `private.make_master_card` from the console
   (`platform_add_master_card`, customer page "Master cards", `custMasters`; one ships with each unit) or at a station by an Admin
