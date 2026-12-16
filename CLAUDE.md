@@ -166,6 +166,16 @@ See README.md for the full product description.
   `private.tech_offline_hash` (4000 rounds sha256, mirrored by station `techHash`), so offline the station checks the PIN itself and offers
   only Wi-Fi + sync (`techOffline`: no server/unpair). Station taps: tech card or `cache.employees[].master` go straight to the PIN screen.
   Unknown tags show their tag ID (for typing into the console). Tests: station16, console_cards, dashboard15.
+- Accounts (migration 51, not run yet): Prospect (company) › PHX (location) › Delta BW (account). `private.contract_accounts` (one per
+  contract that's billed on its own: status, plan, trial_ends_at, pause_at_trial_end, paused_reason, contact_*, notes). `private.account_for(contract)`
+  = itself or the nearest account above; `account_open` gates `station_from_key` (company AND account must be trial/active; `station_denied`
+  says account_paused). `private.account_trials()` (pg_cron 'account-trials', every minute): 3-day reminder (once per end date,
+  `account_trial_reminders`) and pause 1 day after (reason trial_ended), emailing the account contact + Admins/Managers whose scope covers it
+  (`account_recipients`) and operators. Console: `platform_accounts(org?)` (counts by `contract_subtree`, `path`, `people` = who sees it),
+  `platform_save_account(contract, p)`, `platform_remove_account`. Console UI: customer list sub-rows (`accountRows`, `accPath`), company page
+  "Accounts" (`accountsPanel`) + "Make it an account" on contract rows, account page `#account/<id>` (`vAccount`: stations, who can see it
+  with a whole-company warning, master cards, Account form `account2`, stop billing separately), account trials in `attention()`.
+  Dashboard: `my_accounts(org)` -> `DB.accounts`; `accountNote()` shows a paused account / trial ending this week. Tests: console_accounts, dashboard15.
 - Migration 44: shift names are unique per contract (`shifts_name` index on org, coalesce(contract), name), not per company.
 - Dashboard: `PERMS`, `ROLE_PERMS`, `has(perm)`, `roleLabel`, `roleOptions` ("role:<id>" values), Team page "Your roles" (`vRoles`).
   Console team panel lists the customer's roles in its role picker (`roleName`, `splitRole`).

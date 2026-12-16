@@ -531,6 +531,9 @@ a.stat:hover { border-color: color-mix(in srgb, var(--t-blue) 40%, var(--line));
 @media (max-width: 560px) { .rings .ring { width: 70px; height: 70px; } }
 @media (prefers-reduced-motion: reduce) { .side { transition: none; } }
 @media print { .side, .topbar { display: none; } }
+.accrow td { background: var(--surface-2); border-top: 0; } .accrow td:first-child { padding-left: 34px; } .accrow { cursor: pointer; }
+.accname { display: flex; flex-direction: column; color: inherit; text-decoration: none; } .accname b { font-size: 14px; }
+.accpath { display: block; color: var(--muted); font-size: 12px; font-weight: 500; }
 </style>
 
 <div class="app" id="app"></div>
@@ -746,7 +749,10 @@ function buildDemo() {
   // Master cards (migration 50): one ships with each unit; tech cards are ours and open any station's settings.
   customers.forEach((c, i) => { c.masters = i === 0 ? [{ id: "mc1", label: "Master card 1", tag: "04AC00000001", contract: null, added: now - 20 * DAY }] : []; });
   const techCards = [{ id: "tc1", label: "Dez", tag: "04EC00000001", added: now - 30 * DAY, last_used: now - 2 * DAY, last_station: "Equipment Room 01 · " + customers[0].name }];
-  return { customers, log, team, hw, latestStation: "station-0.1.0", outages, requests, legal, techCards };
+  // Accounts (migration 51): a contract billed on its own, under the company. Demo: Delta BW on a trial.
+  const accounts = [{ id: "dbw", org_id: customers[0].id, org_name: customers[0].name, name: "Delta BW", parent_id: "bw", path: "BW › Delta BW", status: "trial", plan: "pilot",
+    trial_ends_at: now + 12 * DAY, pause_at_trial_end: true, paused_reason: null, contact_name: "Sam Ortiz", contact_email: "sam@deltabw.example", contact_phone: "", notes: "", created_at: now - 9 * DAY }];
+  return { customers, log, team, hw, latestStation: "station-0.1.0", outages, requests, legal, techCards, accounts };
 }
 const DB = buildDemo();
 
@@ -1035,6 +1041,24 @@ const api = {
     DB.legal.waiting = DB.customers.filter((c) => c.status !== "cancelled" && c.legal?.needs).length;
     log(null, "published terms", changeText({ version, text: must ? "customers must agree again" : "no new agreement needed" })); return { ok: true };
   },
+  /* Accounts (migration 51): rpc platform_accounts / platform_save_account / platform_remove_account */
+  accounts(org) { return DB.accounts ? DB.accounts.filter((a) => !org || a.org_id === org) : null; },
+  account(id) { return (DB.accounts || []).find((a) => a.id === id); },
+  saveAccount(id, d) {
+    const k = DB.customers.flatMap((c) => (c.contracts || []).map((x) => ({ ...x, c }))).find((x) => x.id === id); if (!k) return { ok: false, error: "That contract no longer exists." };
+    if (d.contact_email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.contact_email)) return { ok: false, error: "Enter a real email address." };
+    let a = api.account(id); const fresh = !a;
+    if (fresh) { a = { id, org_id: k.c.id, org_name: k.c.name, name: k.name, parent_id: k.parent_id, path: ctPath(k.c, id), status: "trial", plan: "standard", trial_ends_at: null,
+      pause_at_trial_end: true, paused_reason: null, contact_name: "", contact_email: "", contact_phone: "", notes: "", created_at: Date.now() }; DB.accounts.push(a); }
+    const st = d.status || a.status;
+    if (st !== a.status) a.paused_reason = null;
+    Object.assign(a, { status: st, plan: d.plan || a.plan, pause_at_trial_end: d.pause_at_trial_end ?? a.pause_at_trial_end,
+      ...(d.trial_ends_at !== undefined ? { trial_ends_at: d.trial_ends_at ? Date.parse(d.trial_ends_at) : null } : fresh && st === "trial" ? { trial_ends_at: Date.now() + (d.trial_days || 30) * DAY } : {}),
+      ...["contact_name", "contact_email", "contact_phone", "notes"].reduce((o, f) => (d[f] !== undefined ? { ...o, [f]: (d[f] || "").trim() } : o), {}) });
+    log(k.c, fresh ? "account added" : "account updated", `${k.name} (${STATUS[st][0].toLowerCase()})`); return { ok: true, fresh };
+  },
+  removeAccount(id) { const a = api.account(id); if (!a) return { ok: false, error: "Already gone." };
+    DB.accounts = DB.accounts.filter((x) => x !== a); log(custOf(a.org_id), "account removed", a.name); return { ok: true }; },
   /* Master cards (migration 50): rpc platform_master_cards / platform_add_master_card / platform_remove_master_card */
   addMasterCard(org, d) {
     const c = custOf(org), tag = normTag(d.tag); if (!c) return { ok: false, error: "That customer no longer exists." };
@@ -1260,6 +1284,7 @@ const live = {
     if (seq !== loadSeq) { await reqs.catch(() => {}); await outs.catch(() => {}); return; }
     DB.team = team ? mapTeam(team) : null;
     DB.techCards = await rpc("platform_tech_cards").then(mapTech).catch(() => null);   // null until migration 50 is run
+    DB.accounts = await rpc("platform_accounts").then(mapAccounts).catch(() => null);   // null until migration 51 is run
     DB.legal = await rpc("platform_terms").then((t) => ({ ...t, versions: t.versions.map((v) => ({ ...v, published_at: ms(v.published_at) })) })).catch(() => null);
     const rl = await reqs; if (seq !== loadSeq) return; const rPrev = Object.fromEntries((DB.requests || []).map((r) => [r.id, r]));
     DB.requests = rl ? rl.map((r) => mapRequest(r, rPrev[r.id]?.events)) : null;
@@ -1312,6 +1337,7 @@ const live = {
     else if (id || S.id) await live.detail(id || S.id).catch(() => {});
   },
 };
+const mapAccounts = (l) => l.map((a) => ({ ...a, trial_ends_at: ms(a.trial_ends_at), created_at: ms(a.created_at), last_tap_at: ms(a.last_tap_at) }));
 const mapTech = (l) => l.map((t) => ({ ...t, added: ms(t.added), last_used: ms(t.last_used) }));
 const normTag = (t) => String(t || "").replace(/[^0-9a-f]/gi, "").toUpperCase();
 const MC_ERR = { bad_tag: "Enter the card's tag ID: 8 or more letters and numbers, like 04:A1:B2:C3. Tap it on a station to see it.",
@@ -1323,6 +1349,18 @@ const ERR = { slug_taken: ["That short ID is already used.", "slug"], bad_slug: 
   name_required: ["Enter the company name.", "name"], already_member: ["That person is already on their team.", "email"], not_found: ["That customer or station no longer exists.", null] };
 const demoCreate = api.createCustomer;
 const liveApi = {
+  async saveAccount(id, d) {
+    const p = Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined));
+    if (p.trial_ends_at) p.trial_ends_at = new Date(p.trial_ends_at + "T23:59:00").toISOString();
+    let r; try { r = await rpc("platform_save_account", { p_contract: id, p }); } catch (e) { return { ok: false, error: nice(e) }; }
+    if (!r.ok) return { ok: false, error: { bad_email: "Enter a real email address.", not_found: "That contract no longer exists." }[r.error] || r.error };
+    DB.accounts = await rpc("platform_accounts").then(mapAccounts).catch(() => DB.accounts); return { ok: true };
+  },
+  async removeAccount(id) {
+    let r; try { r = await rpc("platform_remove_account", { p_contract: id }); } catch (e) { return { ok: false, error: nice(e) }; }
+    if (!r.ok) return { ok: false, error: "That account is already gone." };
+    DB.accounts = await rpc("platform_accounts").then(mapAccounts).catch(() => DB.accounts); return { ok: true };
+  },
   async addMasterCard(org, d) {
     if (normTag(d.tag).length < 8) return { ok: false, error: MC_ERR.bad_tag }; if (d.pin !== d.pin2) return { ok: false, error: "The two PINs don't match." };
     let r; try { r = await rpc("platform_add_master_card", { p_org: org, p_label: (d.label || "").trim() || null, p_uid: d.tag, p_pin: d.pin || "", p_contract: d.contract || null }); }
@@ -1714,7 +1752,8 @@ const inviteLink = (t) => `${VENDOR.appUrl}/?invite=${t}`;   // the dashboard re
 const S = { route: "customers", id: null, f: { q: "", status: "all", fleet: "problems", hw: "all", hwq: "" }, confirm: null, toast: null, made: null, newForm: null, formErr: null, lastCode: null, lastInvite: null };
 function readHash() {
   const [r, id] = location.hash.slice(1).split("/");
-  S.route = ["customers", "customer", "new", "fleet", "log", "team", "hardware", "unit", "requests", "request"].includes(r) ? r : "customers"; S.id = id || null;
+  S.route = ["customers", "customer", "new", "fleet", "log", "team", "hardware", "unit", "requests", "request", "account"].includes(r) ? r : "customers"; S.id = id || null;
+  if (S.route === "account" && !api.account(S.id)) S.route = "customers";
   if (S.route === "request" && S.id !== "new" && !api.request(S.id)) S.route = "requests";
   if (S.route === "customer" && !custOf(S.id)) S.route = "customers";
   if (S.route === "unit" && S.id !== "new" && !api.hardwareUnit(S.id)) S.route = "hardware";
@@ -1724,6 +1763,7 @@ function readHash() {
 }
 window.addEventListener("hashchange", async () => { readHash(); render(); window.scrollTo(0, 0);
   if (LIVE && S.ready && S.route === "customer") { await live.detail(S.id).catch(() => {}); if (S.route === "customer") render(); }
+  if (LIVE && S.ready && S.route === "account") { await live.detail(api.account(S.id)?.org_id).catch(() => {}); if (S.route === "account") render(); }
   if (LIVE && S.ready && S.route === "unit" && S.id !== "new") { await live.hwDetail(S.id).catch(() => {}); if (S.route === "unit") render(); }
   if (LIVE && S.ready && S.route === "request" && S.id !== "new") { await live.reqDetail(S.id).catch(() => {}); if (S.route === "request") render(); } });
 let toastT;
@@ -1745,12 +1785,28 @@ function attention() {
       if (st.key === "expired") out.push({ kind: "expired", tone: "bad", c, text: `${s.name}: activation code expired`, sub: "Make a new code from the customer page and send it to them." });
       if (st.key === "waiting" && now - s.created > 3 * DAY) out.push({ kind: "waiting", tone: "warn", c, text: `${s.name} not set up after ${ago(s.created, true)}`, sub: `Code expires ${fmtDate(s.code_expires)}. Check it arrived.` });
     }
+    for (const a of api.accounts(c.id) || []) {
+      if (a.status === "trial" && a.trial_ends_at && a.trial_ends_at - now < 7 * DAY) out.push({ kind: "trial", tone: a.trial_ends_at < now ? "bad" : "warn", c, acc: a, text: `${a.name}: trial ${untilText(a.trial_ends_at)}`,
+        sub: a.pause_at_trial_end ? `Its stations pause ${fmtDate(a.trial_ends_at + DAY)}. Talk to them about going live, or extend the trial.` : "Talk to them about going live, or extend the trial." });
+      if (a.status === "paused" && a.paused_reason === "trial_ended") out.push({ kind: "trial", tone: "bad", c, acc: a, text: `${a.name}: trial ended, stations paused`, sub: "Set the account to active, or extend the trial." });
+    }
     if (nobodyIn(c) && c.status !== "paused" && c.status !== "cancelled") out.push({ kind: "owner", tone: "info", c, text: "Nobody has signed in yet",
       sub: c.invites.length ? `Invite sent to ${c.invites[0].email}` : c.detail || !LIVE ? "No invite sent. Invite their admin, or a lead for each contract." : "Open the customer to see or resend the invite." });
   }
   return out.sort((a, b) => ({ bad: 0, warn: 1, info: 2 }[a.tone] - { bad: 0, warn: 1, info: 2 }[b.tone]));
 }
 const cav = (c, lg) => `<span class="cav ${lg ? "lg" : ""}" style="background:${esc(hex(c.primary) ? c.primary : "#0B2350")};color:${inkOn(c.primary)}" aria-hidden="true">${esc(initials(c.name))}${c.logo_url ? `<img src="${esc(c.logo_url)}" alt="" onerror="this.remove()">` : ""}</span>`;
+// Accounts (migration 51) under a company in the customer list: Prospect › PHX › Delta BW.
+function accountRows(c) {
+  return (api.accounts(c.id) || []).map((a) => { const d = a.trial_ends_at ? daysLeft(a.trial_ends_at) : null;
+    return `<tr class="accrow" data-href="#account/${esc(a.id)}" tabindex="0"><td><a class="accname" href="#account/${esc(a.id)}"><span class="accpath">${esc(accPath(a))}</span><b>${esc(a.name)}</b></a></td>
+      <td>${planChip(a.plan)}</td><td>${statusDot(a.status)}</td><td class="num">${(() => { const sub = ctSubtree(c, a.id), st = a.stations ?? c.stations.filter((x) => !x.revoked && sub.includes(x.contract_id)).length,
+        on = a.stations_online ?? c.stations.filter((x) => !x.revoked && sub.includes(x.contract_id) && stationState(x, c).key === "online").length; return st ? `${on} / ${st}` : "—"; })()}</td>
+      <td>${a.status === "paused" && a.paused_reason === "trial_ended" ? `<span class="days bad">Ended, paused</span>` : a.status === "trial" && a.trial_ends_at ? `${esc(fmtDate(a.trial_ends_at))}<span class="days ${d < 0 ? "bad" : ""}">${d < 0 ? `Ended ${-d} day${d === -1 ? "" : "s"} ago` : d === 0 ? "Ends today" : `${d} day${d === 1 ? "" : "s"} left`}</span>` : "—"}</td><td></td></tr>`; }).join("");
+}
+// "PHX › " above an account's name: the locations and groups it sits in.
+const accPath = (a) => { const parts = (a.path || "").split(" › "); parts.pop(); return parts.length ? parts.join(" › ") + " ›" : ""; };
+const ctPath = (c, id) => { const out = []; let k = (c.contracts || []).find((x) => x.id === id), n = 0; while (k && n++ < 50) { out.unshift(k.name); k = (c.contracts || []).find((x) => x.id === k.parent_id); } return out.join(" › "); };
 const statusDot = (st) => `<span class="chip dotted ${STATUS[st][1]}">${STATUS[st][0]}</span>`;
 const planChip = (p) => `<span class="chip plan ${esc(p)}">${esc(planName(p))}</span>`;
 const daysLeft = (ms) => Math.ceil((ms - Date.now()) / DAY);
@@ -1846,7 +1902,7 @@ function vCustomers() {
             <td>${planChip(c.plan)}</td><td>${statusDot(c.status)}</td>
             <td class="num">${c.stations_total ? `${c.stations_online} / ${c.stations_total - c.stations_waiting}` : "—"}${c.stations_waiting ? `<span class="sub">${c.stations_waiting} waiting for setup</span>` : ""}${c.stations_offline ? `<span class="sub" style="color:var(--bad)">${c.stations_offline} offline</span>` : ""}</td>
             <td>${trialPaused(c) ? `${c.trial_ends ? esc(fmtDate(c.trial_ends)) : ""}<span class="days bad">Ended, paused</span>` : c.status === "trial" && c.trial_ends ? `${esc(fmtDate(c.trial_ends))}<span class="days ${d < 0 ? "bad" : ""}">${d < 0 ? `Ended ${-d} day${d === -1 ? "" : "s"} ago` : d === 0 ? "Ends today" : `${d} day${d === 1 ? "" : "s"}`}</span>` : `<span class="muted">—</span>`}</td>
-            <td style="text-align:right"><button class="kebab" data-preview="${c.id}" aria-label="More about ${esc(c.name)}">${ic("more")}</button></td></tr>`; }).join("")
+            <td style="text-align:right"><button class="kebab" data-preview="${c.id}" aria-label="More about ${esc(c.name)}">${ic("more")}</button></td></tr>${accountRows(c)}`; }).join("")
             || `<tr><td colspan="6" class="empty">${all.length ? "No customers match." : "No customers yet. Add your first one."}</td></tr>`}
           </tbody></table></div>
           ${rows.length ? `<div class="pager"><span>Showing ${(pg - 1) * PAGE + 1}–${Math.min(pg * PAGE, rows.length)} of ${rows.length} customer${rows.length === 1 ? "" : "s"}</span>
@@ -2005,7 +2061,7 @@ function contractsPanel(c, edit) {
   const row = (k) => S.ct?.mode === "edit" && S.ct.id === k.id ? `<div class="ctedit" style="margin-left:${k.depth * 24}px">${ctForm(c, k)}</div>`
     : `<div class="row ctrow" style="padding-left:${18 + k.depth * 24}px"><span class="dot ${leadsOf(c, k.id).some((m) => m.role === "owner" || m.role === "admin") ? "ok" : ""}"></span>
         <span><b>${esc(k.name)}</b> <span class="chip ${isLoc(k) ? "info" : "quiet"} kindchip">${isLoc(k) ? "Location" : esc(w.one)}</span><span class="sub">${esc(leadLine(k))}</span>${counts(k) || shareText(k) ? `<span class="sub">${esc([counts(k), shareText(k)].filter(Boolean).join(" · "))}</span>` : ""}</span>
-        <span class="acts"><button class="btn sm" data-act="ctEdit" data-id="${k.id}" aria-label="Change ${esc(k.name)}">Change</button><button class="btn sm" data-act="ctAdd" data-id="${k.id}">Add under it</button></span></div>
+        <span class="acts">${DB.accounts && !isLoc(k) ? api.account(k.id) ? `<a class="btn sm" href="#account/${k.id}">Account · ${STATUS[api.account(k.id).status][0]}</a>` : `<button class="btn sm" data-act="makeAccount" data-id="${k.id}" title="Give it its own plan, trial and billing">Make it an account</button>` : ""}<button class="btn sm" data-act="ctEdit" data-id="${k.id}" aria-label="Change ${esc(k.name)}">Change</button><button class="btn sm" data-act="ctAdd" data-id="${k.id}">Add under it</button></span></div>
       ${add === k.id ? `<div class="ctedit" style="margin-left:${(k.depth + 1) * 24}px">${ctForm(c, null, k.id)}</div>` : ""}`;
   return `<section class="panel" id="contracts"><div class="panel-h"><h2>Locations, ${esc(w.many.toLowerCase())} and leads</h2>${add === "" ? "" : `<button class="btn sm" data-act="ctAdd" data-id="">Add</button>`}</div>
     ${add === "" ? `<div class="ctedit">${ctForm(c, null, "")}</div>` : ""}
@@ -2124,6 +2180,7 @@ function vCustomer() {
           <span><b class="mono">${esc(u.serial)}</b> · ${esc(HW_KIND[u.kind])}<span class="sub">${HW_STATUS[u.status][0]}${hwStation(u) ? " · " + esc(hwStation(u).name) : ""}${u.shipped_at ? " · shipped " + esc(fmtDay(u.shipped_at)) : ""}${u.tracking ? " · " + esc(u.tracking) : ""}</span></span><span class="muted" aria-hidden="true">›</span></a>`).join("")
           || `<div class="empty">Nothing shipped to them yet. Open a unit on the Hardware page to ship it.</div>`}</div></section>`; })() : ""}
 
+      ${accountsPanel(c)}
       ${contractsPanel(c, true)}
       ${teamPanel(c)}
 
@@ -2356,6 +2413,61 @@ function termsPanel(owner) {
         <div class="err" role="alert">${S.formErr?.form === "terms" ? esc(S.formErr.text) : ""}</div>
         <div class="actions"><button class="btn primary">Publish version</button></div></form>` : ""}
     </div></section>`;
+}
+// Accounts (migration 51): the company stays the customer; each account under it has its own plan, trial and status.
+function accountsPanel(c) {
+  const list = api.accounts(c.id);
+  if (!list) return LIVE ? `<section class="panel"><div class="panel-h"><h2>Accounts</h2></div><div class="panel-b muted" style="font-size:13.5px">Run the database update <span class="mono">20261216000051_contract_accounts.sql</span> to bill contracts as their own accounts.</div></section>` : "";
+  const whole = c.members.filter((m) => !(m.contracts || []).length && (c.contracts || []).length);
+  return `<section class="panel" id="accounts"><div class="panel-h"><h2>Accounts</h2></div>
+    ${list.length ? `<div class="list">${list.map((a) => `<a class="row" href="#account/${esc(a.id)}" style="text-decoration:none;color:inherit;grid-template-columns:minmax(0,1fr) auto">
+      <span><span class="accpath">${esc(c.name)} › ${esc(accPath(a))}</span><b>${esc(a.name)}</b><span class="sub">${esc(planName(a.plan))} plan${a.status === "trial" && a.trial_ends_at ? ` · trial ${esc(untilText(a.trial_ends_at))}` : ""}${a.contact_email ? ` · ${esc(a.contact_email)}` : ""}</span></span>
+      ${statusChip(a.status)}</a>`).join("")}</div>
+      <p class="panel-b muted" style="margin:0;font-size:13px">${esc(c.name)} itself is ${esc(STATUS[c.status][0].toLowerCase())}: pausing the company pauses every account under it.${whole.length ? ` <b style="color:var(--bad)">${whole.length} ${whole.length === 1 ? "person has" : "people have"} whole-company access</b> and see${whole.length === 1 ? "s" : ""} every account.` : ""}</p>`
+      : `<div class="empty" style="text-align:left">No accounts yet: everything here is billed as ${esc(c.name)}. ${(c.contracts || []).some((k) => !isLoc(k)) ? "Use <b>Make it an account</b> on a contract below (like Delta BW) to give it its own plan and trial." : "Add a location (like PHX) and a contract under it (like Delta BW) below, then make the contract an account."}</div>`}
+  </section>`;
+}
+const ctSubtree = (c, id) => { const out = [id]; for (let i = 0; i < out.length && i < 500; i++) (c.contracts || []).filter((k) => k.parent_id === out[i]).forEach((k) => out.push(k.id)); return out; };
+const ctUp = (c, id) => { const out = []; let k = (c.contracts || []).find((x) => x.id === id), n = 0; while (k && n++ < 50) { out.push(k.id); k = (c.contracts || []).find((x) => x.id === k.parent_id); } return out; };
+function vAccount() {
+  const a = api.account(S.id), c = custOf(a.org_id); if (!c) return `<div class="empty">That company isn't loaded yet.</div>`;
+  const sub = ctSubtree(c, a.id), up = ctUp(c, a.id), cf = S.confirm;
+  const stations = c.stations.filter((x) => !x.revoked && sub.includes(x.contract_id));
+  const people = a.people || c.members.filter((m) => !(m.contracts || []).length || (m.contracts || []).some((id) => up.includes(id)))
+    .map((m) => ({ email: m.email, name: m.name, role: m.role, whole_company: !(m.contracts || []).length }));
+  const whole = people.filter((m) => m.whole_company);
+  const cards = (c.masters || []).filter((m) => !m.contract_id || sub.includes(m.contract_id));
+  const day = (ms) => ms ? new Date(ms - new Date(ms).getTimezoneOffset() * MIN).toISOString().slice(0, 10) : "";
+  return `<div><a class="back" href="#customer/${esc(c.id)}">‹ ${esc(c.name)}</a></div>
+    <div class="head"><div><span class="accpath" style="font-size:14px">${esc(c.name)} › ${esc(accPath(a))}</span><h1>${esc(a.name)}</h1>
+      <p>${statusChip(a.status)} · ${esc(planName(a.plan))} plan${a.status === "trial" && a.trial_ends_at ? ` · trial ${esc(untilText(a.trial_ends_at))}` : ""}${a.paused_reason === "trial_ended" && a.status === "paused" ? " · paused because the trial ended" : ""}${c.status === "paused" || c.status === "cancelled" ? ` · <b style="color:var(--bad)">${esc(c.name)} itself is ${esc(STATUS[c.status][0].toLowerCase())}, so this account is too</b>` : ""}</p></div></div>
+    <div class="cols"><div class="stack">
+      <section class="panel"><div class="panel-h"><h2>Stations</h2><span class="chip info">${stations.length}</span></div>
+        ${stations.length ? `<div class="list">${stations.map((x) => { const st = stationState(x, c); return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(x.name)}</b><span class="sub">${esc(ctPath(c, x.contract_id))}</span></span><span class="chip ${st.tone}">${esc(st.label)}</span></div>`; }).join("")}</div>`
+          : `<div class="empty">No stations in ${esc(a.name)} yet. Add one on <a href="#customer/${esc(c.id)}">${esc(c.name)}'s page</a> and put it in ${esc(a.name)}.</div>`}</section>
+      <section class="panel"><div class="panel-h"><h2>Who can see it</h2></div>
+        ${whole.length ? `<div class="panel-b" style="color:var(--bad);font-size:13.5px;padding-bottom:0"><b>${whole.length} ${whole.length === 1 ? "person" : "people"} at ${esc(c.name)} with whole-company access can see and change this account.</b> Give them only the locations or contracts they run on the company page if that's not right.</div>` : ""}
+        <div class="list">${people.map((m) => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span>${m.name ? `<b>${esc(m.name)}</b><span class="sub">${esc(m.email)}</span>` : `<b>${esc(m.email)}</b>`}</span><span class="chip ${m.whole_company ? "warn" : "quiet"}">${m.whole_company ? "Whole company" : esc(MEMBER_ROLE[m.role] || m.role)}</span></div>`).join("")
+          || `<div class="empty">Nobody yet. Invite a lead for ${esc(a.name)} on <a href="#customer/${esc(c.id)}">${esc(c.name)}'s page</a>.</div>`}</div></section>
+      ${c.masters ? `<section class="panel"><div class="panel-h"><h2>Master cards</h2><span class="chip ${cards.length ? "ok" : "warn"}">${cards.length || "None"}</span></div><div class="list">${cards.map((m) => `<div class="row"><span><b>${esc(m.label)}</b><span class="sub">${m.contract ? esc(m.contract) : `Whole ${esc(c.name)}`}</span></span></div>`).join("") || `<div class="empty">None. Add one on <a href="#customer/${esc(c.id)}">${esc(c.name)}'s page</a> to ship with their unit.</div>`}</div></section>` : ""}
+    </div><div class="stack">
+      <section class="panel"><div class="panel-h"><h2>Account</h2></div>
+        <form class="panel-b fgrid" data-form="account2">
+          <label>Status<select class="field" name="status">${Object.entries(STATUS).map(([k, [l]]) => `<option value="${k}" ${a.status === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+          <label>Plan<select class="field" name="plan">${PLANS.map((p) => `<option value="${p.id}" ${a.plan === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+          <label>Trial ends<input class="field" type="date" name="trial_ends_at" value="${esc(day(a.trial_ends_at))}"></label>
+          <label class="check" style="align-self:end"><input type="checkbox" name="pause_at_trial_end" ${a.pause_at_trial_end ? "checked" : ""}><span>Pause its stations the day after the trial ends</span></label>
+          <label>Billing contact<input class="field" name="contact_name" maxlength="80" value="${esc(a.contact_name || "")}" placeholder="Name"></label>
+          <label>Email<small>Gets the trial emails, with its Admins and Managers</small><input class="field" type="email" name="contact_email" maxlength="200" value="${esc(a.contact_email || "")}"></label>
+          <label>Phone<input class="field" name="contact_phone" maxlength="40" value="${esc(a.contact_phone || "")}"></label>
+          <label style="grid-column:1/-1">Notes<small>Only you see these</small><textarea class="field" name="notes" rows="3" maxlength="4000">${esc(a.notes || "")}</textarea></label>
+          <div class="err" role="alert" style="grid-column:1/-1">${S.formErr?.form === "account2" ? esc(S.formErr.text) : ""}</div>
+          <div class="actions" style="grid-column:1/-1"><button class="btn primary">Save account</button></div></form></section>
+      <section class="panel"><div class="panel-h"><h2>Billed with ${esc(c.name)} instead?</h2></div><div class="panel-b">
+        <p class="muted" style="margin:0 0 10px;font-size:13.5px">${esc(a.name)} stays where it is with all its stations, people and history. Only its own plan, trial and status go away, and ${esc(c.name)}'s apply again.</p>
+        ${cf === "rmAccount" ? `<span class="confirm">Stop billing ${esc(a.name)} on its own? <button class="btn sm danger" data-act="doRmAccount">Yes, stop</button><button class="btn sm" data-act="noConfirm">Cancel</button></span>`
+          : `<button class="btn" data-act="askRmAccount">Stop billing it on its own</button>`}</div></section>
+    </div></div>`;
 }
 function custMasters(c) {
   if (!c.masters) return LIVE ? `<section class="panel"><div class="panel-h"><h2>Master cards</h2></div><div class="panel-b muted" style="font-size:13.5px">Run the database update <span class="mono">20261216000050_master_cards.sql</span> to add master cards.</div></section>` : "";
@@ -2657,14 +2769,14 @@ function vRequest() {
     </div></div>`;
 }
 
-const VIEWS = { customers: vCustomers, customer: vCustomer, new: vNew, fleet: vFleet, log: vLog, team: vTeam, hardware: vHardware, unit: vUnit, requests: vRequests, request: vRequest };
+const VIEWS = { customers: vCustomers, customer: vCustomer, account: vAccount, new: vNew, fleet: vFleet, log: vLog, team: vTeam, hardware: vHardware, unit: vUnit, requests: vRequests, request: vRequest };
 function render() {
   if (LIVE && !S.ready) return renderAuth();
   const att0 = attention().filter((a) => a.tone !== "info").length;
   const newReq = (api.requests() || []).filter((r) => r.status === "new").length;
   const att = att0 + newReq;
   const nav = [["customers", "Overview", "home", att0], ["requests", "Requests", "mail", newReq], ["new", "New customer", "plus"], ["fleet", "Stations", "station"], ["hardware", "Hardware", "box"], ["log", "Activity", "list"], ["team", "Team", "shield"]];
-  const cur = S.route === "customer" ? "customers" : S.route === "unit" ? "hardware" : S.route === "request" ? "requests" : S.route;
+  const cur = S.route === "customer" || S.route === "account" ? "customers" : S.route === "unit" ? "hardware" : S.route === "request" ? "requests" : S.route;
   const role = ROLES[OPERATOR.role]?.[0] || "Operator";
   $("#app").className = "app" + (S.navOpen ? " navopen" : "");
   $("#app").innerHTML = `<aside class="side" aria-label="Main menu">
@@ -2777,6 +2889,7 @@ document.addEventListener("change", async (e) => {
 document.addEventListener("keydown", (e) => {
   if ((e.key === "Enter" || e.key === " ") && e.target.matches("tr[data-go]")) { e.preventDefault(); location.hash = e.target.dataset.go; }
   if ((e.key === "Enter" || e.key === " ") && e.target.matches("tr[data-preview]")) { e.preventDefault(); e.target.click(); }
+  if (e.key === "Enter" && e.target.matches("tr[data-href]")) { e.preventDefault(); location.hash = e.target.dataset.href; }
   if (e.key === "Escape") { if (S.preview) { S.preview = null; S.confirm = null; return renderLayer(); } if (S.pop || S.navOpen || S.gq) { S.pop = null; S.navOpen = false; if (e.target.id === "gsearch") { S.gq = ""; e.target.value = ""; } render(); } }
   if (e.key === "Enter" && e.target.id === "gsearch") $("#gsResults button, #gsResults a")?.click();
 });
@@ -2790,6 +2903,7 @@ document.addEventListener("click", async (e) => {
     document.querySelectorAll("[data-act=acctMenu],[data-act=bellMenu]").forEach((b) => b.setAttribute("aria-expanded", "false")); }
   if (S.gq && !e.target.closest(".gsearch")) { const r = $("#gsResults"); if (r) r.hidden = true; }
   if (e.target.closest("[data-act=gsPick]")) { S.gq = ""; const i = $("#gsearch"); if (i) i.value = ""; $("#gsResults").hidden = true; }
+  const ar = e.target.closest("tr[data-href]"); if (ar && !e.target.closest("a")) { location.hash = ar.dataset.href; return; }
   const pv = e.target.closest("[data-preview]"); if (pv) { S.preview = pv.dataset.preview; S.confirm = null; if (LIVE) live.detail(S.preview).then(() => { if (S.preview) renderLayer(); }).catch(() => {}); renderLayer(); $(".preview .x")?.focus(); return; }
   const pgb = e.target.closest("[data-page]"); if (pgb) { S.f.page = +pgb.dataset.page; render(); $(".ctable")?.scrollIntoView({ block: "nearest" }); return; }
   const go = e.target.closest("tr[data-go]"); if (go) { location.hash = go.dataset.go; return; }
@@ -2870,6 +2984,9 @@ document.addEventListener("click", async (e) => {
   if (a === "resendOp") { const r = await api.inviteOperator(t.dataset.email, t.dataset.role, t.dataset.name); if (!r.ok) { toast(r.error); return render(); }
     S.lastOpInvite = r; toast(r.mailErr ? "Invite made, but the email didn't send. Copy the link below." : "Invite sent again"); return render(); }
   if (a === "backIn") return afterSignIn();
+  if (a === "makeAccount") { const r = await api.saveAccount(t.dataset.id, { status: "trial", trial_days: 30 }); if (!r.ok) return toast(r.error); toast("Account made: 30-day trial"); location.hash = "#account/" + t.dataset.id; return; }
+  if (a === "askRmAccount") { S.confirm = "rmAccount"; return render(); }
+  if (a === "doRmAccount") { const acc = api.account(S.id), r = await api.removeAccount(S.id); S.confirm = null; if (!r.ok) return toast(r.error); toast("Billed with the company again"); location.hash = "#customer/" + acc.org_id; return; }
   if (a === "dropMaster") { const r = await api.removeMasterCard(S.id, t.dataset.id); toast(r.ok ? "Master card turned off" : r.error); return render(); }
   if (a === "dropTech") { const r = await api.revokeTechCard(t.dataset.id); toast(r.ok ? "Tech card turned off" : r.error); return render(); }
   if (a === "setPass") { S.ready = false; AUTH.view = "newpass"; AUTH.err = ""; return renderAuth(); }
@@ -2946,6 +3063,12 @@ async function onSubmit(f, kind, fd, d) {
   if (kind === "reqedit") { const r = await api.updateRequest(S.id, { name: d.name, company: d.company, email: d.email, phone: d.phone }); if (!r.ok) { S.formErr = { form: "reqedit", text: r.error }; return render(); } S.formErr = null; toast("Details saved"); return render(); }
   if (kind === "hwnote") { const r = await api.saveHardware({ id: S.id, note: d.note }); if (!r.ok) return toast(r.error); toast("Note added"); return render(); }
   if (kind === "myname") { const r = await api.setMyName(d.name); if (!r.ok) { S.formErr = { form: "myname", text: r.error }; return render(); } S.formErr = null; toast("Name saved"); return render(); }
+  if (kind === "account2") {
+    const r = await api.saveAccount(S.id, { status: d.status, plan: d.plan, trial_ends_at: d.trial_ends_at || null, pause_at_trial_end: d.pause_at_trial_end === "on",
+      contact_name: d.contact_name, contact_email: d.contact_email, contact_phone: d.contact_phone, notes: d.notes });
+    if (!r.ok) { S.formErr = { form: "account2", text: r.error }; return render(); }
+    S.formErr = null; toast("Account saved"); return render();
+  }
   if (kind === "master") {
     const r = await api.addMasterCard(S.id, d); if (!r.ok) { S.formErr = { form: "master", text: r.error }; return render(); }
     S.formErr = null; toast(`${r.label} added`); return render();

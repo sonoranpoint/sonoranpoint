@@ -28,6 +28,12 @@ const wrap = () => doc.querySelector(".wrap");
   check(/Master cards/.test(wrap().textContent) && /Master card 1/.test(wrap().textContent), "Settings lists the master cards");
   wrap().querySelector('[data-act="dropMaster"]').click(); await sleep(20);
   check(!E("DB.employees.find(e => e.id === 'mc1').active") && /No master cards/.test(wrap().textContent), "a lost card is turned off from the dashboard");
+  // Accounts (migration 51): a paused account the person can see shows a note on every page.
+  E("DB.accounts = [{ contract_id: 'x', name: 'Delta BW', status: 'paused', paused_reason: 'trial_ended' }]; render()"); await sleep(20);
+  check(/Delta BW is paused because its trial ended/.test(doc.body.textContent), "a paused account shows a note");
+  E("DB.accounts = [{ contract_id: 'x', name: 'Delta BW', status: 'trial', trial_ends_at: Date.now() + 2 * 864e5, pause_at_trial_end: true }]; render()"); await sleep(20);
+  check(/Delta BW's trial ends/.test(doc.body.textContent), "and an account's trial ending this week");
+  E("DB.accounts = []; render()");
   check(errors.length === 0, "no script errors " + errors.join(";"));
   process.exit();
 })().catch((e) => { console.log("CRASH", e.stack); process.exit(1); });

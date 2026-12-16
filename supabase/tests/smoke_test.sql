@@ -2105,6 +2105,51 @@ delete from equipment where id = :'lav46';
 delete from checklists where id = :'ck46';
 delete from employees where employee_number in ('E4601', 'E4602');
 
+\echo '--- Accounts under a company (migration 51)'
+reset role;
+update stations set contract_id = :'dbw' where name = 'Equipment Room 02';
+select pg_temp.ok((station_config(:'key4')->>'ok')::boolean, 'the Delta BW station works before it has an account');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '99999999-0000-0000-0000-000000000009', false) \g /dev/null
+select platform_save_account(:'dbw', '{"status": "trial", "trial_days": 14, "contact_email": "Lead@DeltaBW.example", "plan": "pilot"}') as acc \gset
+select pg_temp.ok((:'acc'::jsonb->>'ok')::boolean and :'acc'::jsonb->'account'->>'contact_email' = 'lead@deltabw.example'
+                  and (:'acc'::jsonb->'account'->>'trial_ends_at')::timestamptz > now() + interval '13 days', 'Delta BW becomes its own account on a 14-day trial');
+select pg_temp.ok(jsonb_array_length(platform_accounts('00000000-0000-0000-0000-00000000d3e0')) = 1
+                  and platform_accounts(null)->0->>'name' = 'Delta BW' and (platform_accounts(null)->0->>'stations')::int >= 1, 'the console lists the account with its stations');
+select pg_temp.ok((platform_save_account(:'dbw', '{"status": "paused"}')->>'ok')::boolean, 'pause just Delta BW');
+reset role;
+select pg_temp.ok(station_config(:'key4')->>'error' = 'account_paused', 'Delta BW''s station stops (and says the account is paused)');
+select pg_temp.ok(private.account_open(:'ubw') and private.account_open(null), 'stations outside Delta BW keep working');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '99999999-0000-0000-0000-000000000009', false) \g /dev/null
+select pg_temp.ok((platform_save_account(:'dbw', '{"status": "trial", "trial_ends_at": "2020-01-01T00:00:00Z"}')->>'ok')::boolean, 'back on trial, but the trial ended long ago');
+reset role;
+select private.account_trials() as at1 \gset
+select pg_temp.ok(:at1 >= 1 and (select status from private.contract_accounts where contract_id = :'dbw') = 'paused'
+                  and (select paused_reason from private.contract_accounts where contract_id = :'dbw') = 'trial_ended'
+                  and exists (select 1 from private.email_batches where to_email = 'lead@deltabw.example' and subject = 'Your Sonoran Point trial has ended'),
+                  'an ended trial pauses the account and emails its contact');
+update private.contract_accounts set status = 'trial', trial_ends_at = now() + interval '2 days' where contract_id = :'dbw';
+select private.account_trials() as at2 \gset
+select private.account_trials() as at3 \gset
+select pg_temp.ok(:at2 >= 1 and :at3 = 0 and exists (select 1 from private.email_batches where to_email = 'lead@deltabw.example' and subject like 'Your Sonoran Point trial ends%'),
+                  'a trial ending soon sends one reminder');
+select pg_temp.ok((station_config(:'key4')->>'ok')::boolean, 'on trial again, the station works');
+insert into auth.users (id, email) values ('51510000-0000-0000-0000-000000000051', 'ubw51@example.com');
+insert into org_members (org_id, user_id, role) values ('00000000-0000-0000-0000-00000000d3e0', '51510000-0000-0000-0000-000000000051', 'admin');
+insert into member_contracts (org_id, user_id, contract_id) values ('00000000-0000-0000-0000-00000000d3e0', '51510000-0000-0000-0000-000000000051', :'ubw');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '51510000-0000-0000-0000-000000000051', false) \g /dev/null
+select pg_temp.ok(jsonb_array_length(my_accounts('00000000-0000-0000-0000-00000000d3e0')) = 0, 'United BW''s lead doesn''t see Delta BW''s account');
+select pg_temp.ok(pg_temp.raises($$select platform_accounts(null)$$), 'customers can''t read the console list');
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-0000-0000-000000000001', false) \g /dev/null
+select pg_temp.ok(my_accounts('00000000-0000-0000-0000-00000000d3e0')->0->>'status' = 'trial', 'a whole-company admin sees the account''s trial');
+select set_config('request.jwt.claim.sub', '99999999-0000-0000-0000-000000000009', false) \g /dev/null
+select pg_temp.ok((platform_remove_account(:'dbw')->>'ok')::boolean, 'the account can go back under the company');
+reset role;
+delete from org_members where user_id = '51510000-0000-0000-0000-000000000051';
+update stations set contract_id = null where name = 'Equipment Room 02';
+
 \echo '--- Deleting a company removes all its data'
 delete from organizations where slug = 'demo';
 select pg_temp.ok((select count(*) from equipment) = 0 and (select count(*) from transactions) = 0, 'company delete cascades cleanly');

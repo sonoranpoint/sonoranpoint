@@ -1,0 +1,41 @@
+// Accounts under a company (migration 51): Prospect › PHX › Delta BW.
+const { JSDOM } = require("jsdom");
+const fs = require("fs");
+const src = fs.readFileSync(process.argv[2], "utf8");
+const errors = [];
+const dom = new JSDOM("<!doctype html><html><body>" + src + "</body></html>", { runScripts: "dangerously", pretendToBeVisual: true, url: "https://example.test/",
+  beforeParse(w) { w.matchMedia = () => ({ matches: false, addEventListener() {} }); w.scrollTo = () => {}; Object.defineProperty(w, "crypto", { value: require("crypto").webcrypto }); } });
+dom.window.addEventListener("error", (e) => errors.push(e.message + " @" + e.lineno));
+const E = (s) => dom.window.eval(s), doc = dom.window.document;
+const page = () => doc.querySelector(".main").textContent.replace(/\s+/g, " ");
+const check = (c, m, t) => { console.log((c ? "pass  " : "FAIL  ") + m + (c ? "" : "\n      " + (t || page().slice(0, 400)))); if (!c) process.exitCode = 1; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const go = async (r) => { dom.window.location.hash = r; await sleep(40); };
+const fill = (form, vals) => { for (const [k, v] of Object.entries(vals)) { const el = doc.querySelector(`[data-form="${form}"] [name="${k}"]`); if (el.type === "checkbox") el.checked = v; else el.value = v; } };
+const submit = async (form) => { doc.querySelector(`[data-form="${form}"]`).dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })); await sleep(40); };
+(async () => {
+  await sleep(100);
+  const org = E("DB.customers[0].id");
+  check(doc.querySelector('tr.accrow[data-href="#account/dbw"]') && /BW ›\s*Delta BW/.test(doc.querySelector("tr.accrow").textContent), "the customer list shows the account under its company, with the path to it");
+  E("api.account('dbw').trial_ends_at = Date.now() + 3 * 864e5; render()"); await sleep(20);
+  check(E("attention().some(x => x.acc && /Delta BW: trial/.test(x.text))"), "an account's trial ending soon shows in Needs attention");
+  await go("#customer/" + org);
+  check(/Accounts/.test(page()) && /Delta BW/.test(page()) && doc.querySelector('a[href="#account/dbw"]'), "the company page lists its accounts");
+  check(doc.querySelector('[data-act="makeAccount"][data-id="ubw"]'), "any contract can be made an account");
+  await go("#account/dbw");
+  check(/Delta BW/.test(page()) && /Demo Air Services › BW ›/.test(page()) && /Who can see it/.test(page()) && /Stations/.test(page()), "the account page shows where it sits, its stations and who can see it");
+  check(/whole-company access/.test(page()), "it warns when someone at the company can see every account");
+  fill("account2", { status: "paused" }); await submit("account2");
+  check(E("api.account('dbw').status") === "paused" && /Account saved/.test(doc.body.textContent), "pause just this account");
+  fill("account2", { status: "trial", trial_ends_at: "2027-02-01", contact_email: "nope" }); await submit("account2");
+  check(/real email/.test(page()), "a bad email is refused");
+  fill("account2", { status: "trial", trial_ends_at: "2027-02-01", contact_email: "lead@deltabw.example" }); await submit("account2");
+  check(E("api.account('dbw').status") === "trial" && new Date(E("api.account('dbw').trial_ends_at")).getUTCFullYear() === 2027, "back on trial, with a new end date");
+  await go("#customer/" + org);
+  doc.querySelector('[data-act="makeAccount"][data-id="ubw"]').click(); await sleep(60);
+  check(E("location.hash") === "#account/ubw" && E("api.account('ubw').status") === "trial" && E("api.account('ubw').trial_ends_at") > Date.now() + 29 * 864e5, "Make it an account starts a 30-day trial and opens it");
+  doc.querySelector('[data-act="askRmAccount"]').click(); await sleep(20); doc.querySelector('[data-act="doRmAccount"]').click(); await sleep(60);
+  check(!E("api.account('ubw')") && E("location.hash") === "#customer/" + org, "stop billing it on its own");
+  check(errors.length === 0, "no script errors " + errors.join(";"));
+  process.exit();
+})().catch((e) => { console.log("CRASH", e.stack); process.exit(1); });

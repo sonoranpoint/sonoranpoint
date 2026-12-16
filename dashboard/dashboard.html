@@ -1892,6 +1892,12 @@ function accountNote() {
     const day = (ms) => { try { return new Date(ms).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: DB.org.timezone || undefined }); } catch { return new Date(ms).toDateString(); } };
     return `<div class="acct-note info" role="status"><b>Your trial ends ${esc(day(end))}.</b> ${DB.org.pause_trial !== false ? `If it isn't extended, your stations pause on ${esc(day(end + 864e5))}. ` : ""}To keep going, email <a href="mailto:support@sonoranpoint.com">support@sonoranpoint.com</a>.</div>`;
   }
+  // Accounts under the company (migration 51): only the ones this person can see; paused first, then a trial ending this week.
+  const accs = DB.accounts || [], day2 = (ms) => { try { return new Date(ms).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: DB.org.timezone || undefined }); } catch { return new Date(ms).toDateString(); } };
+  const ap = st !== "paused" && accs.find((a) => a.status === "paused" || a.status === "cancelled");
+  if (ap) return `<div class="acct-note warn" role="status"><b>${esc(ap.name)} is ${ap.status === "cancelled" ? "closed" : ap.paused_reason === "trial_ended" ? "paused because its trial ended" : "paused"}.</b> Its stations aren't recording right now. Everything recorded so far is still here. Questions: <a href="mailto:support@sonoranpoint.com">support@sonoranpoint.com</a></div>`;
+  const at = st !== "paused" && (can("admin") || has("team")) && accs.find((a) => a.status === "trial" && a.trial_ends_at && a.trial_ends_at - Date.now() < 7 * 864e5);
+  if (at) return `<div class="acct-note info" role="status"><b>${esc(at.name)}'s trial ends ${esc(day2(at.trial_ends_at))}.</b> ${at.pause_at_trial_end !== false ? `If it isn't extended, its stations pause on ${esc(day2(at.trial_ends_at + 864e5))}. ` : ""}To keep going, email <a href="mailto:support@sonoranpoint.com">support@sonoranpoint.com</a>.</div>`;
   if (st === "paused") return `<div class="acct-note warn" role="status"><b>This account is paused.</b> Your stations aren't recording right now; taps made meanwhile are saved on the station and sync when it's back on. Questions: <a href="mailto:support@sonoranpoint.com">support@sonoranpoint.com</a>.</div>`;
   return "";
 }
@@ -3843,6 +3849,7 @@ const live = {
     DB.roles = await rpc("list_custom_roles", { p_org: org }).then((r) => r.map((x) => ({ ...x, perms: x.perms || [] }))).catch(() => []);
     // Terms of Service (migration 45): whether this company still has to agree; null before it's run.
     DB.terms = await rpc("terms_status", { p_org: org }).catch(() => null);
+    DB.accounts = await rpc("my_accounts", { p_org: org }).then((l) => l.map((a) => ({ ...a, trial_ends_at: a.trial_ends_at ? Date.parse(a.trial_ends_at) : null }))).catch(() => []);
     DB.me.custom = await q(sb.from("org_members").select("custom_role_id").eq("org_id", org).eq("user_id", L.user.id)).then((r) => r[0]?.custom_role_id || null).catch(() => null);
     // Visitors (migration 34): passes in and out of your contracts; a visitor's own record shows only for names in history.
     DB.passes = await rpc("list_visitor_passes", { p_org: org }).then((r) => r.map(mapPass)).catch(() => null);
