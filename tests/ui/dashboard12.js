@@ -12,7 +12,7 @@ const click = async (sel) => { const el = doc.querySelector(sel); if (!el) throw
   await sleep(400); let printed = 0; dom.window.print = () => { printed++; };
   const txt = () => doc.querySelector(".wrap").textContent;
   check(E("S.route") === "handoff" && /shift handoff/.test(txt()) && doc.querySelector(".sectabs a.on")?.textContent === "Shift handoff", "Reports has a Shift handoff tab that opens the page", txt());
-  const outN = E("api.equipment().filter(q => q.holder && q.status !== 'lost').length");
+  const outN = E("handCurrent()[1].out.length");
   check(new RegExp(`Still checked out \\(${outN}\\)`).test(txt()) && /overdue/.test(txt()) && /Open problems/.test(txt()), `lists what's still out (${outN}), overdue and problems`, txt());
   check(/Vehicle inspections today/.test(txt()), "shows today's vehicle inspections");
   const ended = E("handReports().find(r => !r.inProgress && !r.ack).key");

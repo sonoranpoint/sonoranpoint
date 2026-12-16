@@ -12,7 +12,7 @@ const click = async (sel) => { const el = doc.querySelector(sel); if (!el) throw
 (async () => {
   await sleep(400); dom.window.print = () => {};
   E("eqKeepOpen(new Set(DB.categories.map(c => c.id))); render()"); await sleep(10);
-  const radios = E("DB.equipment.filter(q => q.name.startsWith('Radio') && q.status === 'available' && !q.holder).slice(0, 3).map(q => q.id)");
+  const radios = E("DB.equipment.filter(q => q.status === 'available' && !q.holder && !/batter/i.test(catOf(q.cat)?.name || '')).slice(0, 3).map(q => q.id)");
   check(doc.querySelectorAll("[data-sel]").length > 10 && !doc.querySelector(".bulkbar"), "each item has a tick box; no bar until something is ticked");
   for (const id of radios) await tick(id);
   check(/3 selected/.test(doc.querySelector(".bulkbar")?.textContent || "") && doc.querySelectorAll(".eqline.picked").length === 3, "ticking three shows a bar: 3 selected");
@@ -22,9 +22,9 @@ const click = async (sel) => { const el = doc.querySelector(sel); if (!el) throw
   check(radios.every((id) => E(`eqOf('${id}').status`) === "available") && /Undone/.test(doc.body.textContent), "Undo puts them back");
   for (const id of radios.slice(0, 2)) await tick(id);
   await click('.bulkbar [data-act="bulkPick"][data-k="cat"]');
-  const bat = E("DB.categories.find(c => /batter/i.test(c.name)).id"), rad0 = E(`eqOf('${radios[0]}').cat`);
+  const bat = E("DB.categories.find(c => /batter/i.test(c.name)).id"), rad0 = E(`eqOf('${radios[0]}').cat`), name0 = E(`eqOf('${radios[0]}').name`);
   const sel = doc.querySelector("#bulkCat"); sel.value = bat; sel.dispatchEvent(new dom.window.Event("change", { bubbles: true })); await sleep(15);
-  check(E(`eqOf('${radios[0]}').cat`) === bat && E(`eqOf('${radios[1]}').cat`) === bat && E(`eqOf('${radios[0]}').name`).startsWith("Radio"), "change two items' category, keeping their names");
+  check(E(`eqOf('${radios[0]}').cat`) === bat && E(`eqOf('${radios[1]}').cat`) === bat && E(`eqOf('${radios[0]}').name`) === name0, "change two items' category, keeping their names");
   await click('.toast [data-act="undo"]');
   check(E(`eqOf('${radios[0]}').cat`) === rad0, "and undo that too");
   await tick(radios[0]); await click('.bulkbar [data-act="bulkLabels"]'); await sleep(20);

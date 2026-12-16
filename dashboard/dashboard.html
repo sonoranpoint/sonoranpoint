@@ -1026,6 +1026,8 @@ function buildDemo() {
     { station: "st2", at: now - 12 * 86400000 + 2 * HOUR, kind: "set_up", details: {}, by: "Dana Brooks" },
     { station: "st2", at: now - 6 * 86400000, kind: "moved_contract", details: window.SP_DEMO ? { from: "Shipping", to: "Maintenance" } : { from: "Delta BW", to: "United BW" }, by: "Morgan Reyes" },
   ];
+  // A master card (migration 50): opens the Admin menu on every station, never on any people list.
+  employees.push({ id: "mc1", first: "Master card 1", last: "", name: "Master card 1", number: null, role: "employee", active: true, access: "owner", custom: null, positions: [], badge: "04AC00000001", shifts: [], pin: true, master: true });
   // A guest (migration 49) who borrowed a radio at the station and brought it back.
   { const g = { id: "g1", first: window.SP_DEMO ? "Pat" : "Pat", last: "", name: "Pat Kim", number: null, role: "employee", active: true, access: "", custom: null, positions: [], badge: null, shifts: [],
       guest: true, company: window.SP_DEMO ? "City inspector" : "FAA", addedBy: "e3" };
@@ -1235,7 +1237,7 @@ const api = {
   alerts() { return DB.alerts.map((a) => ({ ...a, equipment: eqOf(a.eq).name, employee: empOf(a.emp)?.name })).sort((a, b) => b.raised_at - a.raised_at); },
   /* employees + station roles */
   employees() {
-    return DB.employees.filter((e) => !e.visitor && !e.guest).map((e) => ({ ...e, out: DB.equipment.filter((q) => q.holder === e.id && q.status !== "lost").length,
+    return DB.employees.filter((e) => !e.visitor && !e.guest && !e.master).map((e) => ({ ...e, out: DB.equipment.filter((q) => q.holder === e.id && q.status !== "lost").length,
       shiftNames: e.shifts.map((s) => DB.shifts.find((x) => x.id === s)?.name).filter(Boolean),
       last: DB.txns.filter((t) => t.emp === e.id).reduce((m, t) => Math.max(m, t.at), 0) || null }));
   },
@@ -1273,6 +1275,9 @@ const api = {
   /* rpc acknowledge_alert */
   ackAlert(id, note) { Object.assign(DB.alerts.find((a) => a.id === id), { ack_by: DB.me.name, ack_at: Date.now(), notes: note || null }); },
   /* rpc acknowledge_shift_report */
+  /* Master cards (migration 50): rpc remove_master_card. Adding happens at a station or through Sonoran Point. */
+  masterCards() { return DB.employees.filter((e) => e.master && e.active); },
+  removeMasterCard(id) { const e = DB.employees.find((x) => x.id === id && x.master); if (!e) return { ok: false, error: "That card is already off." }; e.active = false; e.badge = null; return { ok: true }; },
   ackReport(key, note) { DB.reportAcks[key] = { by: DB.me.name, at: Date.now(), note: note || null }; },
   /* rpc create_station */
   createStation(name, location) {
@@ -1429,7 +1434,7 @@ const api = {
   passes() { return (DB.passes || []).slice().sort((a, b) => (!!a.ended - !!b.ended) || (b.ends - a.ends)); },
   async findVisitors(text) {
     text = (text || "").trim().toLowerCase(); if (text.length < 2) return [];
-    return DB.employees.filter((e) => e.active && !e.guest && ((e.number || "").toLowerCase() === text || (e.barcode || "").toLowerCase() === text || (text.length >= 3 && e.name.toLowerCase().includes(text))))
+    return DB.employees.filter((e) => e.active && !e.guest && !e.master && ((e.number || "").toLowerCase() === text || (e.barcode || "").toLowerCase() === text || (text.length >= 3 && e.name.toLowerCase().includes(text))))
       .slice(0, 8).map((e) => ({ id: e.id, name: e.name, number: e.number, contract_id: e.contract, contract: contractName(e.contract) || null }));
   },
   async addVisitorPass(emp, contract, ends, note) {
@@ -2866,7 +2871,17 @@ function stationCards(list, stat) {
 }
 
 /* ---------------- Settings ---------------- */
-function vSettings() {
+function vSettings() { return vSettings0() + masterCardsPanel(); }
+// Master cards (migration 50): a card + PIN that opens the Admin menu on every station. Admins see them and turn off a lost one.
+function masterCardsPanel() {
+  const list = api.masterCards();
+  if (!has("stations") || (!list.length && !DB.employees.some((e) => e.master))) return "";
+  return `<section class="panel" style="margin-top:22px"><div class="panel-h"><h2>Master cards</h2>${tip("A card with its own PIN that opens the Admin menu on your stations. It can't check anything out. Keep it somewhere safe.")}</div>
+    <div class="list">${list.map((m) => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(m.name)}</b><span class="sub">${esc(m.contract ? contractName(m.contract) : "All your stations")}</span></span>
+      <button class="btn sm danger" data-act="dropMaster" data-id="${esc(m.id)}">Turn off</button></div>`).join("") || `<div class="empty">No master cards. A turned-off card stops working right away.</div>`}</div>
+    <div class="panel-b muted" style="font-size:13.5px">Need a spare? An Admin can add one at any station: Admin menu, then Master cards. Lost one? Turn it off here.</div></section>`;
+}
+function vSettings0() {
   const o = DB.org;
   const ro = !canCompany();
   return head("Settings", "Changes reach every station within a minute.") + (ro ? `<div class="readonly-note">${can("admin")
@@ -2935,7 +2950,7 @@ function vSettings() {
 // how it shares and what's in each, and admins and managers ask for changes here.
 function vContracts() {
   const T = CTERM(), tree = api.contracts(), o = DB.org;
-  const count = (id) => ({ st: DB.stations.filter((x) => x.contract === id && !x.revoked).length, emp: DB.employees.filter((x) => x.contract === id && x.active && !x.guest).length,
+  const count = (id) => ({ st: DB.stations.filter((x) => x.contract === id && !x.revoked).length, emp: DB.employees.filter((x) => x.contract === id && x.active && !x.guest && !x.master).length,
     eq: DB.equipment.filter((x) => x.contract === id && x.status !== "retired").length });
   const rules = (c) => [c.hasKids ? (c.share ? `Badges and equipment work across everything ${c.kind === "location" ? "here" : "under it"}` : c.kind === "location" ? `What's here doesn't share` : `The ${T.many.toLowerCase()} under it don't share`) : "",
     c.move ? "Items move to where they're returned" : ""].filter(Boolean).join(" · ");
@@ -3300,7 +3315,7 @@ function dShiftForm(id) {
   const x = id ? DB.shifts.find((s) => s.id === id) : { name: "", start: "05:00", end: "13:30", days: null, grace: 15, early: 60, active: true };
   const admin = has("shifts"), sup = has("people"), c = S.confirm;
   const days = x.days || [1, 2, 3, 4, 5, 6, 7];
-  const people = DB.employees.filter((e) => !e.guest && (e.active || e.shifts.includes(id))).sort((a, b) => a.name.localeCompare(b.name));
+  const people = DB.employees.filter((e) => !e.guest && !e.master && (e.active || e.shifts.includes(id))).sort((a, b) => a.name.localeCompare(b.name));
   return drawerHead(id ? (sup ? `Edit ${esc(x.name)} shift` : `${esc(x.name)} shift`) : "Add a shift", id ? `${fmtClock(x.start)} to ${fmtClock(x.end)} · ${esc(daysText(x.days))}` : "Times are in the company's time zone.") + `<div class="drawer-b">
     ${!sup ? `<div class="readonly-note">You have View Only access.</div>` : !admin ? `<div class="readonly-note">Supervisors can change who's on the shift. A manager changes its times.</div>` : ""}
     <form class="fgrid" data-form="shift:${id || ""}"><fieldset ${admin ? "" : "disabled"} class="full fgrid" style="border:0;padding:0;margin:0;min-width:0">
@@ -3393,6 +3408,7 @@ document.addEventListener("click", async (e) => {
   if (a === "tip") { const w = t.closest(".tipw"), was = w.classList.contains("open"); document.querySelectorAll(".tipw.open").forEach((x) => x.classList.remove("open")); if (!was) w.classList.add("open"); e.preventDefault(); return; }
   if (a === "clearEqFilters") { Object.assign(S.f, { eqSearch: "", eqStatus: "all", eqContract: "" }); return render(); }
   if (a === "clearEmpFilters") { Object.assign(S.f, { empSearch: "", empShow: "all", empContract: "" }); return render(); }
+  if (a === "dropMaster") { const r = api.removeMasterCard(t.dataset.id); toast(r.ok ? "Master card turned off. It won't open anything now." : r.error); return render(); }
   if (a === "openHandoff") { e.preventDefault?.(); S.f.handoff = t.dataset.key; S.drawer = null; location.hash = "#handoff"; if (S.route === "handoff") render(); return; }
   if (a === "handPrint") return printHandoff();
   if (a === "handEmail") { const c = handCurrent(); if (!c) return;
@@ -3794,7 +3810,7 @@ const live = {
         holder: x.current_employee_id, out_at: ms(x.checked_out_at), due_at: ms(x.due_at), lost_at: x.status === "lost" ? ms(x.last_event_at) : null, contract: x.contract_id || null, barcode: x.barcode || null, checklist: x.checklist_id || null })),
       employees: emps.map((e) => ({ id: e.id, first: e.first_name, last: e.last_name, name: [e.first_name, e.last_name].filter(Boolean).join(" "), number: e.employee_number,
         role: e.station_role, active: e.active, badge: e.badge_uid, pin: pinSet.has(e.id), shifts: assigns.filter((a) => a.employee_id === e.id).map((a) => a.shift_id), contract: e.contract_id || null, barcode: e.barcode || null, user: e.user_id || null,
-        guest: !!e.is_guest, company: e.guest_company || null, addedBy: e.guest_added_by || null,
+        guest: !!e.is_guest, company: e.guest_company || null, addedBy: e.guest_added_by || null, master: !!e.is_master_card,
         access: e.access_role || "", custom: e.custom_role_id || null, positions: posRows.filter((p) => p.employee_id === e.id).map((p) => ({ id: p.id, title: p.title, dept: p.department_id || null })) })),
       shifts: shifts.map((s) => ({ id: s.id, name: s.name, start: hhmm(s.start_time), end: hhmm(s.end_time), grace: s.grace_minutes, early: s.early_checkout_minutes, contract: s.contract_id || null,
         days: s.days_of_week && s.days_of_week.length < 7 ? s.days_of_week : null, active: s.active })),
@@ -3897,6 +3913,7 @@ const REMOTE = {
   setStatus: ([id, status]) => okRpc("set_equipment_status", { p_equipment: id, p_status: status }),
   setItemLimits: ([id, mode, hours, ext]) => upd("equipment", id, { time_limit_mode: mode, checkout_hours: hours ?? null, extended_alert_hours: ext ?? null }),
   ackAlert: ([id, note]) => rpc("acknowledge_alert", { p_alert: id, p_notes: note || null }),
+  removeMasterCard: ([id]) => rpc("remove_master_card", { p_card: id }).then((r) => { if (r && r.ok === false) throw new Error("Only an Admin can turn off master cards."); }),
   ackReport: ([key, note]) => rpc("acknowledge_shift_report", { p_report: key, p_notes: note || null }),
   revokeStation: ([id]) => rpc("revoke_station", { p_station: id }),
   removeStation: ([id]) => rpc("remove_station", { p_station: id }),

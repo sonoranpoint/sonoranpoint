@@ -1,0 +1,62 @@
+// Master cards and tech cards (migration 50).
+const { JSDOM } = require("jsdom");
+const fs = require("fs");
+const src = fs.readFileSync(process.argv[2], "utf8");
+const errors = [];
+const dom = new JSDOM("<!doctype html><html><body>" + src + "</body></html>", { runScripts: "dangerously", pretendToBeVisual: true, url: "https://example.test/",
+  beforeParse(w) { w.crypto.randomUUID ??= () => require("crypto").randomUUID(); if (!w.crypto.subtle) Object.defineProperty(w.crypto, "subtle", { value: require("crypto").webcrypto.subtle }); } });
+dom.window.addEventListener("error", (e) => errors.push(e.message));
+const E = (s) => dom.window.eval(s), doc = dom.window.document, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const text = () => doc.querySelector("#screen").textContent.replace(/\s+/g, " ");
+const check = (c, m) => { console.log((c ? "pass  " : "FAIL  ") + m + (c ? "" : "\n      " + text().slice(0, 300))); if (!c) process.exitCode = 1; };
+const click = async (sel, ms = 60) => { const el = doc.querySelector("#screen " + sel); if (!el) throw new Error("no " + sel + " :: " + text().slice(0, 200)); el.click(); await sleep(ms); };
+const tap = async (uid, ms = 450) => { E(`handleTag('${uid}')`); await sleep(ms); };
+const pin = async (digits, ms = 450) => { for (const d of digits) await click(`[data-pin="${d}"]`, 5); await click(`[data-pin="OK"]`, ms); };
+const MASTER = "04AC00000001", TECH = "04EC00000001";
+(async () => {
+  await sleep(300);
+  E("demoDevice.skip(); wizStart(); S.wiz.code='DEMO0001'"); await E("activate()"); await sleep(300); E("finishSetup()"); await sleep(300); await E("refreshData()"); await sleep(200);
+  check(E("S.saved.cache.tech.length") === 1 && E("S.saved.cache.employees.find(e => e.badge_uid === '04AC00000001').master"), "the station saves tech cards and knows its master cards");
+  await tap(MASTER, 100);
+  check(E("S.screen") === "pin" && /Master card/.test(text()) && /Enter your PIN/.test(text()), "tapping the master card goes straight to its PIN");
+  await pin("7531");
+  check(E("S.screen") === "staff" && /Add employee/.test(text()) && /Master cards/.test(text()) && !doc.querySelector('#screen [data-act="checkout"]'), "it opens the full Admin menu, with no Check out");
+  await click('[data-act="people"]');
+  check(doc.querySelectorAll('#screen [data-pick^="person:"]').length > 3 && ![...doc.querySelectorAll('#screen [data-pick^="person:"]')].some((b) => /Master card/.test(b.textContent)), "master cards aren't on the employee list");
+  await click('[data-act="menu"]'); await click('[data-act="masters"]');
+  check(/Master card 1/.test(text()) && /In use now/.test(text()) && !doc.querySelector('#screen [data-act="dropMaster"]'), "the list shows the card in use (which can't be turned off from itself)");
+  await click('[data-act="addMaster"]');
+  check(/Tap the new master card/.test(text()), "Add a master card asks for a blank card");
+  await tap("04BA00000001", 200);
+  check(/already someone's badge/.test(text()), "an employee's badge is refused");
+  await tap("04AC00000009", 200);
+  check(/PIN for the card/.test(text()), "then it asks for the card's PIN");
+  for (const d of "9182") E(`kbPress("${d}")`); E('kbPress("NEXT")'); for (const d of "9182") E(`kbPress("${d}")`);
+  await click('[data-act="primary"]', 1200);
+  check(/Master card 2 is ready/.test(text()) && E("demo.db.employees.some(e => e.badge_uid === '04AC00000009' && e.master)"), "a spare master card is made at the station");
+  await click('[data-act="menu"]'); await click('[data-act="masters"]');
+  await click('[data-act="dropMaster"]'); await click('[data-act="dropMasterYes"]', 1200);
+  check(/turned off/.test(text()) && !E("demo.db.employees.find(e => e.name === 'Master card 2').active"), "a lost card is turned off");
+  await click('[data-act="exit"]', 200);
+  // Tech card: settings only.
+  await tap(TECH, 100);
+  check(E("S.screen") === "pin" && /Tech card/.test(text()) && /station settings/.test(text()), "a tech card asks for its PIN");
+  await pin("111111");
+  check(/Wrong PIN/.test(text()), "wrong PIN refused");
+  await pin("246810");
+  check(E("S.staff?.tech") && /Station settings/.test(text()) && !/Add employee/.test(text()) && !/Master cards/.test(text()), "the tech card opens station settings only");
+  await click('[data-act="station"]', 200);
+  check(/Wi-Fi/.test(text()) && /Unpair/.test(text()), "online: Wi-Fi, server and unpair");
+  await click('[data-act="exit"]', 200);
+  // Offline: the saved slow hash checks the PIN, and only the Wi-Fi and sync are offered.
+  E(`(()=>{const el=document.querySelector("#wifi"); el.checked=false; el.dispatchEvent(new Event("change"));})()`); await sleep(100);
+  await tap(TECH, 100); await pin("246810", 2500);
+  check(E("S.staff?.techOffline") && /no connection right now/.test(text()), "offline, the tech card still opens the settings (PIN checked on the station)");
+  await click('[data-act="station"]', 200);
+  check(/Wi-Fi/.test(text()) && !/Unpair/.test(text()), "but only the Wi-Fi and sync, not unpair or the server");
+  await click('[data-act="exit"]', 200);
+  await tap(TECH, 100); await pin("135790", 2500);
+  check(/Wrong PIN/.test(text()) && !E("S.staff"), "and a wrong PIN is still refused offline");
+  check(errors.length === 0, "no script errors " + errors.join(";"));
+  process.exit();
+})().catch((e) => { console.log("CRASH", e.stack); process.exit(1); });

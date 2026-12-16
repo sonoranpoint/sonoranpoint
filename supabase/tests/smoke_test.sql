@@ -564,6 +564,40 @@ select pg_temp.ok((select flags from transactions where action = 'checkin' and e
                   and not (select flags from transactions where action = 'checkin' and equipment_id = (select id from equipment where nfc_uid = '04DE000F01') order by received_at desc limit 1) @> '{returned_by_other}',
                   'a guest''s item coming back isn''t flagged as returned by someone else');
 delete from shifts where name = 'Guest test shift';
+
+-- Master cards and tech cards (migration 50)
+select pg_temp.ok((private.make_master_card((select org_id from employees where badge_uid = '04BA0000000B'), null, null, '04AC00000001', '7531')->>'ok')::boolean,
+                  'Sonoran Point makes a master card for the company');
+select pg_temp.ok(private.make_master_card((select org_id from employees where badge_uid = '04BA0000000B'), null, null, '04BA0000000A', '7531')->>'error' = 'badge_in_use',
+                  'a tag that is already someone''s badge can''t be a master card');
+set role anon;
+select station_staff_login(:'key', '04AC00000001', '7531') as mc \gset
+select pg_temp.ok((:'mc'::jsonb->>'ok')::boolean and (:'mc'::jsonb->'staff'->>'master')::boolean and :'mc'::jsonb->'staff'->>'role' = 'admin'
+                  and not exists (select 1 from jsonb_array_elements(:'mc'::jsonb->'employees') x where x->>'name' like 'Master card%'),
+                  'the master card + PIN opens the full Admin menu; it isn''t on the employee list');
+select pg_temp.ok(station_staff_login(:'key', '04AC00000001', '0000')->>'error' = 'wrong_pin', 'a master card needs its PIN');
+select pg_temp.ok(station_add_master_card(:'key', '04BA0000000A', '2468', '04AC00000002', '8642')->>'error' = 'admin_only',
+                  'a Manager can''t make master cards');
+select station_add_master_card(:'key', '04BA0000000B', '1357', '04AC00000002', '8642', 'Spare card') as mc2 \gset
+select pg_temp.ok((:'mc2'::jsonb->>'ok')::boolean and jsonb_array_length(station_staff_login(:'key', '04BA0000000B', '1357')->'masters') = 2,
+                  'an Admin adds a spare master card at the station and sees both');
+select pg_temp.ok(station_sync_cache(:'key')->'employees' @> '[{"badge_uid": "04AC00000002", "master": true}]', 'the station''s saved lists mark master cards');
+select pg_temp.ok((station_remove_master_card(:'key', '04BA0000000B', '1357', (:'mc2'::jsonb->'card'->>'id')::uuid)->>'ok')::boolean
+                  and station_staff_login(:'key', '04AC00000002', '8642')->>'error' = 'not_staff', 'a removed master card stops working');
+reset role;
+insert into private.tech_cards (id, label, nfc_uid, pin_hash, offline_hash)
+values ('7ec00000-0000-0000-0000-000000000001', 'Dez', '04EC00000001', private.sha256_hex('7ec00000-0000-0000-0000-000000000001:246810'),
+        private.tech_offline_hash('7ec00000-0000-0000-0000-000000000001', '246810'));
+select private.tech_offline_hash('7ec00000-0000-0000-0000-000000000001', '246810') as th \gset
+set role anon;
+select pg_temp.ok((station_tech_login(:'key', '04EC00000001', '246810')->>'ok')::boolean and station_tech_login(:'key', '04EC00000001', '111111')->>'error' = 'wrong_pin'
+                  and station_tech_login(:'key', '04BA0000000B', '1357')->>'error' = 'not_tech', 'a tech card + PIN opens the station settings');
+select pg_temp.ok(station_sync_cache(:'key')->'tech' @> '[{"uid": "04EC00000001"}]'
+                  and (station_sync_cache(:'key')->'tech'->0->>'hash') = :'th',
+                  'stations keep tech cards (slow hash only) for when they''re offline');
+reset role;
+update private.tech_cards set revoked_at = now() where nfc_uid = '04EC00000001';
+select pg_temp.ok(station_tech_login(:'key', '04EC00000001', '246810')->>'error' = 'not_tech', 'a revoked tech card stops working');
 set role anon;
 
 select (x->>'id') as chris from jsonb_array_elements(station_staff_login(:'key', '04BA0000000B', '1357')->'employees') x where x->>'name' = 'Chris Diaz' \gset

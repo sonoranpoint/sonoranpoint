@@ -743,7 +743,10 @@ function buildDemo() {
     ? { current: "1.0", required: "1.0", needs: false, accepted: { version: "1.0", at: now - 18 * DAY, name: c.contact_name || "Their admin", email: c.contact_email || "" },
         history: [{ version: "1.0", at: now - 18 * DAY, name: c.contact_name || "Their admin", email: c.contact_email || "", ip: "203.0.113.7" }] }
     : { current: "1.0", required: "1.0", needs: true, accepted: null, history: [] }; });
-  return { customers, log, team, hw, latestStation: "station-0.1.0", outages, requests, legal };
+  // Master cards (migration 50): one ships with each unit; tech cards are ours and open any station's settings.
+  customers.forEach((c, i) => { c.masters = i === 0 ? [{ id: "mc1", label: "Master card 1", tag: "04AC00000001", contract: null, added: now - 20 * DAY }] : []; });
+  const techCards = [{ id: "tc1", label: "Dez", tag: "04EC00000001", added: now - 30 * DAY, last_used: now - 2 * DAY, last_station: "Equipment Room 01 · " + customers[0].name }];
+  return { customers, log, team, hw, latestStation: "station-0.1.0", outages, requests, legal, techCards };
 }
 const DB = buildDemo();
 
@@ -1032,6 +1035,29 @@ const api = {
     DB.legal.waiting = DB.customers.filter((c) => c.status !== "cancelled" && c.legal?.needs).length;
     log(null, "published terms", changeText({ version, text: must ? "customers must agree again" : "no new agreement needed" })); return { ok: true };
   },
+  /* Master cards (migration 50): rpc platform_master_cards / platform_add_master_card / platform_remove_master_card */
+  addMasterCard(org, d) {
+    const c = custOf(org), tag = normTag(d.tag); if (!c) return { ok: false, error: "That customer no longer exists." };
+    if (tag.length < 8) return { ok: false, error: MC_ERR.bad_tag }; if (!/^[0-9]{4,8}$/.test(d.pin || "")) return { ok: false, error: MC_ERR.bad_pin };
+    if (d.pin !== d.pin2) return { ok: false, error: "The two PINs don't match." };
+    if (c.masters.some((m) => m.tag === tag) || DB.techCards.some((t) => t.tag === tag)) return { ok: false, error: MC_ERR.badge_in_use };
+    const label = (d.label || "").trim() || `Master card ${c.masters.length + 1}`;
+    c.masters.push({ id: uid("mc"), label, tag, contract: d.contract ? (c.contracts || []).find((x) => x.id === d.contract)?.name || null : null, added: Date.now() });
+    log(c, "master card added", label); return { ok: true, label };
+  },
+  removeMasterCard(org, id) { const c = custOf(org), m = c?.masters.find((x) => x.id === id); if (!m) return { ok: false, error: "Already gone." };
+    c.masters = c.masters.filter((x) => x !== m); log(c, "master card removed", m.label); return { ok: true }; },
+  /* rpc platform_tech_cards / platform_add_tech_card / platform_revoke_tech_card */
+  techCards() { return DB.techCards; },
+  addTechCard(d) {
+    const tag = normTag(d.tag); if (!(d.label || "").trim()) return { ok: false, error: MC_ERR.label_required };
+    if (tag.length < 8) return { ok: false, error: MC_ERR.bad_tag }; if (!/^[0-9]{6,8}$/.test(d.pin || "")) return { ok: false, error: MC_ERR.bad_tech_pin };
+    if (d.pin !== d.pin2) return { ok: false, error: "The two PINs don't match." };
+    if (DB.techCards.some((t) => t.tag === tag)) return { ok: false, error: MC_ERR.tech_card };
+    DB.techCards.push({ id: uid("tc"), label: d.label.trim(), tag, added: Date.now(), last_used: null }); log(null, "tech card added", d.label.trim()); return { ok: true };
+  },
+  revokeTechCard(id) { const t = DB.techCards.find((x) => x.id === id); if (!t) return { ok: false, error: "Already gone." };
+    DB.techCards = DB.techCards.filter((x) => x !== t); log(null, "tech card turned off", t.label); return { ok: true }; },
   /* rpc platform_set_my_name(name) */
   setMyName(name) {
     name = (name || "").trim().replace(/\s+/g, " "); if (!name || name.length > 60) return { ok: false, error: "Enter your name (up to 60 characters)." };
@@ -1233,6 +1259,7 @@ const live = {
       rpc("platform_hardware").catch(() => null)]);   // null until the hardware migration is run
     if (seq !== loadSeq) { await reqs.catch(() => {}); await outs.catch(() => {}); return; }
     DB.team = team ? mapTeam(team) : null;
+    DB.techCards = await rpc("platform_tech_cards").then(mapTech).catch(() => null);   // null until migration 50 is run
     DB.legal = await rpc("platform_terms").then((t) => ({ ...t, versions: t.versions.map((v) => ({ ...v, published_at: ms(v.published_at) })) })).catch(() => null);
     const rl = await reqs; if (seq !== loadSeq) return; const rPrev = Object.fromEntries((DB.requests || []).map((r) => [r.id, r]));
     DB.requests = rl ? rl.map((r) => mapRequest(r, rPrev[r.id]?.events)) : null;
@@ -1265,6 +1292,7 @@ const live = {
       roles: (r.custom_roles || []).map((x) => ({ ...x, perms: x.perms || [] })),
       share_contracts: !!o.settings?.share_contracts, move_on_return: !!o.settings?.move_on_return });
     c.member_count = c.members.length; if (c.members.length) c.has_owner = c.members.some((m) => m.role === "owner");
+    c.masters = await rpc("platform_master_cards", { p_org: id }).then((l) => l.map((m) => ({ ...m, added: ms(m.added) }))).catch(() => null);
     c.legal = await rpc("platform_customer_terms", { p_org: id }).then((t) => ({ ...t, accepted: t.accepted ? { ...t.accepted, at: ms(t.accepted.at) } : null,
       history: (t.history || []).map((h) => ({ ...h, at: ms(h.at) })) })).catch(() => null);
   },
@@ -1284,11 +1312,39 @@ const live = {
     else if (id || S.id) await live.detail(id || S.id).catch(() => {});
   },
 };
+const mapTech = (l) => l.map((t) => ({ ...t, added: ms(t.added), last_used: ms(t.last_used) }));
+const normTag = (t) => String(t || "").replace(/[^0-9a-f]/gi, "").toUpperCase();
+const MC_ERR = { bad_tag: "Enter the card's tag ID: 8 or more letters and numbers, like 04:A1:B2:C3. Tap it on a station to see it.",
+  bad_pin: "PINs are 4 to 8 digits.", bad_tech_pin: "Tech card PINs are 6 to 8 digits.", label_required: "Enter whose card it is.",
+  badge_in_use: "That card is already in use (a badge, a master card or a tech card).", tag_in_use: "That tag is on a piece of their equipment.",
+  tech_card: "That's already a tech card.", bad_contract: "Pick one of their contracts." };
 const mapRequest = (r, events) => ({ ...r, created_at: ms(r.created_at), updated_at: ms(r.updated_at), closed_at: ms(r.closed_at), last_at: ms(r.last_at), events });
 const ERR = { slug_taken: ["That short ID is already used.", "slug"], bad_slug: ["Short ID: letters, numbers and dashes only.", "slug"], bad_email: ["Enter their admin's email address.", "owner_email"],
   name_required: ["Enter the company name.", "name"], already_member: ["That person is already on their team.", "email"], not_found: ["That customer or station no longer exists.", null] };
 const demoCreate = api.createCustomer;
 const liveApi = {
+  async addMasterCard(org, d) {
+    if (normTag(d.tag).length < 8) return { ok: false, error: MC_ERR.bad_tag }; if (d.pin !== d.pin2) return { ok: false, error: "The two PINs don't match." };
+    let r; try { r = await rpc("platform_add_master_card", { p_org: org, p_label: (d.label || "").trim() || null, p_uid: d.tag, p_pin: d.pin || "", p_contract: d.contract || null }); }
+    catch (e) { return { ok: false, error: nice(e) }; }
+    if (!r.ok) return { ok: false, error: MC_ERR[r.error] || r.error };
+    await live.detail(org).catch(() => {}); return { ok: true, label: r.card.label };
+  },
+  async removeMasterCard(org, id) {
+    let r; try { r = await rpc("platform_remove_master_card", { p_card: id }); } catch (e) { return { ok: false, error: nice(e) }; }
+    if (!r.ok) return { ok: false, error: "That card is already gone." }; await live.detail(org).catch(() => {}); return { ok: true };
+  },
+  async addTechCard(d) {
+    if (d.pin !== d.pin2) return { ok: false, error: "The two PINs don't match." };
+    let r; try { r = await rpc("platform_add_tech_card", { p_label: (d.label || "").trim(), p_uid: d.tag, p_pin: d.pin || "" }); } catch (e) { return { ok: false, error: nice(e) }; }
+    if (!r.ok) return { ok: false, error: MC_ERR[r.error] || r.error };
+    DB.techCards = await rpc("platform_tech_cards").then(mapTech).catch(() => DB.techCards); return { ok: true };
+  },
+  async revokeTechCard(id) {
+    let r; try { r = await rpc("platform_revoke_tech_card", { p_card: id }); } catch (e) { return { ok: false, error: nice(e) }; }
+    if (!r.ok) return { ok: false, error: "That card is already off." };
+    DB.techCards = await rpc("platform_tech_cards").then(mapTech).catch(() => DB.techCards); return { ok: true };
+  },
   async publishTerms(version, must, notes) {
     let r; try { r = await rpc("platform_publish_terms", { p_version: (version || "").trim(), p_must_accept: !!must, p_notes: (notes || "").trim() || null }); }
     catch (e) { return { ok: false, error: nice(e) }; }
@@ -2082,6 +2138,7 @@ function vCustomer() {
 
     <div class="stack">
       ${custTerms(c)}
+      ${custMasters(c)}
       <section class="panel"><div class="panel-h"><h2>Account</h2></div>
         <form class="panel-b fgrid" data-form="account">
           <label>Status<select class="field" name="status">${Object.entries(STATUS).map(([k, [l]]) => `<option value="${k}" ${c.status === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
@@ -2273,6 +2330,7 @@ function vTeam() {
           <div class="actions"><button class="btn primary">Save name</button>${LIVE ? `<button type="button" class="btn" data-act="setPass">Set a new password</button>` : ""}</div>
         </form></section>
       ${termsPanel(owner)}
+      ${techPanel()}
       <section class="panel"><div class="panel-h"><h2>Roles</h2></div><div class="panel-b"><dl class="kv">
         ${Object.values(ROLES).map(([l, d]) => `<dt>${l}</dt><dd>${esc(d)}</dd>`).join("")}</dl>
         <p class="muted" style="margin:10px 0 0;font-size:13px">There's always at least one owner. Nobody here can see inside a customer's dashboard.</p></div></section>
@@ -2299,6 +2357,45 @@ function termsPanel(owner) {
         <div class="actions"><button class="btn primary">Publish version</button></div></form>` : ""}
     </div></section>`;
 }
+function custMasters(c) {
+  if (!c.masters) return LIVE ? `<section class="panel"><div class="panel-h"><h2>Master cards</h2></div><div class="panel-b muted" style="font-size:13.5px">Run the database update <span class="mono">20261216000050_master_cards.sql</span> to add master cards.</div></section>` : "";
+  const contracts = c.contracts || [];
+  return `<section class="panel"><div class="panel-h"><h2>Master cards</h2><span class="chip ${c.masters.length ? "ok" : "warn"}">${c.masters.length || "None"}</span></div>
+    <div class="panel-b" style="display:flex;flex-direction:column;gap:10px">
+      <p class="muted" style="margin:0;font-size:13.5px">A card with its own PIN that opens the Admin menu on all their stations. Ship one with each unit; their Admins can add spares at a station.</p>
+      ${c.masters.length ? `<div class="list" style="border:1px solid var(--line);border-radius:10px">${c.masters.map((m) => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto">
+        <span><b>${esc(m.label)}</b><span class="sub"><span class="mono">${esc(fmtTag(m.tag))}</span>${m.contract ? ` · ${esc(m.contract)}` : ""} · added ${esc(fmtDate(m.added))}</span></span>
+        <button class="btn sm" data-act="dropMaster" data-id="${esc(m.id)}">Turn off</button></div>`).join("")}</div>` : ""}
+      <form class="fgrid" data-form="master" style="grid-template-columns:1fr 1fr">
+        <label style="grid-column:1/-1">Tag ID<small>Tap the card on any station: it shows the tag ID. Or use a USB NFC reader here.</small><input class="field mono" name="tag" required placeholder="04:A1:B2:C3:D4:E5:F6" autocomplete="off"></label>
+        <label>PIN<small>4 to 8 digits</small><input class="field" name="pin" inputmode="numeric" pattern="[0-9]{4,8}" required autocomplete="new-password" type="password"></label>
+        <label>PIN again<input class="field" name="pin2" inputmode="numeric" pattern="[0-9]{4,8}" required autocomplete="new-password" type="password"></label>
+        <label>Name<small>Optional</small><input class="field" name="label" maxlength="60" placeholder="Master card ${c.masters.length + 1}"></label>
+        ${contracts.length ? `<label>Works at<select class="field" name="contract"><option value="">All their stations</option>${contracts.map((k) => `<option value="${esc(k.id)}">${esc(k.name)}</option>`).join("")}</select></label>` : "<span></span>"}
+        <div class="err" role="alert" style="grid-column:1/-1">${S.formErr?.form === "master" ? esc(S.formErr.text) : ""}</div>
+        <div class="actions" style="grid-column:1/-1"><button class="btn primary">Add master card</button></div></form>
+    </div></section>`;
+}
+function techPanel() {
+  const L = api.techCards();
+  if (!L) return `<section class="panel"><div class="panel-h"><h2>Tech cards</h2></div><div class="panel-b muted" style="font-size:13.5px">Run the database update <span class="mono">20261216000050_master_cards.sql</span> to add tech cards.</div></section>`;
+  return `<section class="panel"><div class="panel-h"><h2>Tech cards</h2><span class="chip info">${L.length}</span></div>
+    <div class="panel-b" style="display:flex;flex-direction:column;gap:10px">
+      <p class="muted" style="margin:0;font-size:13.5px">Our own cards. Tap one + its PIN on any customer's station to open its settings: Wi-Fi, sync, server, unpair. They never see the customer's people or equipment. With no connection, the station checks the PIN itself and only offers Wi-Fi and sync.</p>
+      ${L.length ? `<div class="list" style="border:1px solid var(--line);border-radius:10px">${L.map((t) => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto">
+        <span><b>${esc(t.label)}</b><span class="sub"><span class="mono">${esc(fmtTag(t.tag))}</span> · ${t.last_used ? `last used ${esc(fmtWhen(t.last_used))}${t.last_station ? ` at ${esc(t.last_station)}` : ""}` : "not used yet"}</span></span>
+        <button class="btn sm" data-act="dropTech" data-id="${esc(t.id)}">Turn off</button></div>`).join("")}</div>` : ""}
+      <form class="fgrid" data-form="tech" style="grid-template-columns:1fr 1fr">
+        <label>Whose card<input class="field" name="label" maxlength="60" required placeholder="Dez"></label>
+        <label>Tag ID<input class="field mono" name="tag" required placeholder="04:A1:B2:C3:D4:E5:F6" autocomplete="off"></label>
+        <label>PIN<small>6 to 8 digits</small><input class="field" name="pin" inputmode="numeric" pattern="[0-9]{6,8}" required autocomplete="new-password" type="password"></label>
+        <label>PIN again<input class="field" name="pin2" inputmode="numeric" pattern="[0-9]{6,8}" required autocomplete="new-password" type="password"></label>
+        <div class="err" role="alert" style="grid-column:1/-1">${S.formErr?.form === "tech" ? esc(S.formErr.text) : ""}</div>
+        <div class="actions" style="grid-column:1/-1"><button class="btn primary">Add tech card</button></div></form>
+      <p class="muted" style="margin:0;font-size:12.5px">Stations save the list of tech cards so they work offline; a card you turn off stops working on each station at its next sync.</p>
+    </div></section>`;
+}
+const fmtTag = (t) => normTag(t).match(/.{1,2}/g)?.join(":") || "";
 function custTerms(c) {
   const t = c.legal; if (!t || !t.current) return "";
   const a = t.accepted;
@@ -2773,6 +2870,8 @@ document.addEventListener("click", async (e) => {
   if (a === "resendOp") { const r = await api.inviteOperator(t.dataset.email, t.dataset.role, t.dataset.name); if (!r.ok) { toast(r.error); return render(); }
     S.lastOpInvite = r; toast(r.mailErr ? "Invite made, but the email didn't send. Copy the link below." : "Invite sent again"); return render(); }
   if (a === "backIn") return afterSignIn();
+  if (a === "dropMaster") { const r = await api.removeMasterCard(S.id, t.dataset.id); toast(r.ok ? "Master card turned off" : r.error); return render(); }
+  if (a === "dropTech") { const r = await api.revokeTechCard(t.dataset.id); toast(r.ok ? "Tech card turned off" : r.error); return render(); }
   if (a === "setPass") { S.ready = false; AUTH.view = "newpass"; AUTH.err = ""; return renderAuth(); }
 });
 document.addEventListener("submit", async (e) => {
@@ -2847,6 +2946,14 @@ async function onSubmit(f, kind, fd, d) {
   if (kind === "reqedit") { const r = await api.updateRequest(S.id, { name: d.name, company: d.company, email: d.email, phone: d.phone }); if (!r.ok) { S.formErr = { form: "reqedit", text: r.error }; return render(); } S.formErr = null; toast("Details saved"); return render(); }
   if (kind === "hwnote") { const r = await api.saveHardware({ id: S.id, note: d.note }); if (!r.ok) return toast(r.error); toast("Note added"); return render(); }
   if (kind === "myname") { const r = await api.setMyName(d.name); if (!r.ok) { S.formErr = { form: "myname", text: r.error }; return render(); } S.formErr = null; toast("Name saved"); return render(); }
+  if (kind === "master") {
+    const r = await api.addMasterCard(S.id, d); if (!r.ok) { S.formErr = { form: "master", text: r.error }; return render(); }
+    S.formErr = null; toast(`${r.label} added`); return render();
+  }
+  if (kind === "tech") {
+    const r = await api.addTechCard(d); if (!r.ok) { S.formErr = { form: "tech", text: r.error }; return render(); }
+    S.formErr = null; toast("Tech card added"); return render();
+  }
   if (kind === "terms") {
     const r = await api.publishTerms(d.version, d.must === "on", d.notes); if (!r.ok) { S.formErr = { form: "terms", text: r.error }; return render(); }
     S.formErr = null; toast(`Version ${d.version.trim()} published`); return render();

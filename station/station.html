@@ -685,8 +685,10 @@ function demoSeed() {
       { id: "e4", employee_number: "M2001", name: "Dana Brooks", badge_uid: "04BA0000000A", active: true, access: "admin", pin: "2468" },
       { id: "e5", employee_number: "A3001", name: "Morgan Reyes", badge_uid: "04BA0000000B", active: true, access: "owner", pin: "1357" },
       { id: "e6", employee_number: "S4001", name: "Priya Shah", badge_uid: "04BA0000000C", active: true, access: "supervisor", pin: "1470" },
+      { id: "mc1", employee_number: null, name: "Master card 1", badge_uid: "04AC00000001", active: true, access: "owner", pin: "7531", master: true },
     ].map((e) => { const x = { access: "", pin: null, ...e }; x.role = stFob(x.access); return x; }),
     roles: [{ id: "rl", name: "Ramp lead", perms: ["people", "status", "equipment"] }],
+    techCards: [{ id: "7ec00000-0000-0000-0000-000000000001", uid: "04EC00000001", label: "Sonoran Point tech", pin: "246810" }],   // migration 50
     equipment,
     shifts: [
       { id: "s1", name: "AM", start: "05:00", end: "13:30", days: null, early: 60, active: true },
@@ -794,14 +796,15 @@ const demo = {
       const st = demo.station(p_device_key); if (!st) return { ok: false, error: "station_not_authorized" };
       return demo.config(st);
     },
-    station_sync_cache({ p_device_key }) {
+    async station_sync_cache({ p_device_key }) {
       const st = demo.station(p_device_key); if (!st) return { ok: false, error: "station_not_authorized" };
-      return { ok: true, generated_at: new Date(clock.now()).toISOString(),
+      const tech = []; for (const t of demo.db.techCards || []) if (!t.revoked) tech.push({ id: t.id, uid: t.uid, label: t.label, hash: t.hash ||= await techHash(t.id, t.pin).catch(() => null) });
+      return { ok: true, generated_at: new Date(clock.now()).toISOString(), tech,
         contract_names: Object.fromEntries(demo.db.contracts.map((c) => [c.id, c.name])),
         reach: st.contract_id ? demo.db.contracts.filter((c) => demo.shares(st.contract_id, c.id)).map((c) => c.id) : null,
         visitors: st.contract_id ? Object.fromEntries((demo.db.passes || []).filter((p) => !p.ended && p.ends_at > clock.now() && demo.shares(p.contract_id, st.contract_id))
           .map((p) => [p.employee_id, new Date(p.ends_at).toISOString()])) : {},
-        employees: demo.db.employees.filter((e) => e.active && e.badge_uid).map((e) => ({ id: e.id, badge_uid: e.badge_uid, barcode: e.barcode || null, name: e.name, role: e.role, perms: demo.boxes(e.access), has_pin: !!e.pin, contract_id: e.contract_id || null })),
+        employees: demo.db.employees.filter((e) => e.active && e.badge_uid).map((e) => ({ id: e.id, badge_uid: e.badge_uid, barcode: e.barcode || null, name: e.name, role: e.role, perms: demo.boxes(e.access), has_pin: !!e.pin, master: !!e.master, contract_id: e.contract_id || null })),
         equipment: demo.db.equipment.filter((q) => q.nfc_uid && q.status !== "retired").map((q) => ({
           id: q.id, nfc_uid: q.nfc_uid, barcode: q.barcode || null, name: q.name, category_id: q.category_id, status: q.status, contract_id: q.contract_id || null, loan_to: demo.loanOf(q.id)?.to || null,
           current_employee_id: q.current_employee_id, checked_out_at: q.checked_out_at, due_at: q.due_at,
@@ -864,6 +867,29 @@ const demo = {
       return { ok: true, cleared: n, equipment: { id: q.id, name: q.name } };
     },
     /* ---- Staff fobs (same checks as the database's station_staff_* functions) ---- */
+    /* Same as station_add_master_card / station_remove_master_card / station_tech_login (migration 50). */
+    station_add_master_card(a) {
+      const ss = demo.staffSession(a, "stations"); if (!ss.ok) return ss;
+      const uid = normUid(a.p_new_uid); if (uid.length < 8) return { ok: false, error: "bad_tag" };
+      if (!validPin(a.p_new_pin)) return { ok: false, error: "bad_pin" };
+      const own = demo.uidOwner(uid); if (own) return { ok: false, error: own.kind === "badge" ? "badge_in_use" : "tag_in_use" };
+      if ((demo.db.techCards || []).some((t) => t.uid === uid && !t.revoked)) return { ok: false, error: "tech_card" };
+      const n = demo.db.employees.filter((e) => e.master).length + 1, label = (a.p_label || "").trim() || "Master card " + n;
+      const e = { id: "mc" + randHex(4), employee_number: null, name: label, badge_uid: uid, active: true, access: "owner", role: "admin", pin: a.p_new_pin, master: true, contract_id: ss.e.contract_id || null };
+      demo.db.employees.push(e); demo.log(ss.e, `added master card ${label}`);
+      return { ok: true, card: { id: e.id, label } };
+    },
+    station_remove_master_card(a) {
+      const ss = demo.staffSession(a, "stations"); if (!ss.ok) return ss;
+      const c = demo.db.employees.find((e) => e.id === a.p_card && e.master && e.active); if (!c) return { ok: false, error: "not_found" };
+      if (c.id === ss.e.id) return { ok: false, error: "in_use" };
+      c.active = false; c.badge_uid = null; c.pin = null; demo.log(ss.e, `removed master card ${c.name}`); return { ok: true };
+    },
+    station_tech_login(a) {
+      const t = (demo.db.techCards || []).find((x) => x.uid === normUid(a.p_uid) && !x.revoked); if (!t) return { ok: false, error: "not_tech" };
+      if (a.p_pin !== t.pin) return { ok: false, error: "wrong_pin", tries_left: 4 };
+      return { ok: true, tech: { id: t.id, label: t.label } };
+    },
     /* Same as station_lend_guest (migration 49): a supervisor or manager lends an item to a guest with no badge. */
     station_lend_guest(a) {
       const ss = demo.staffSession(a, "visitors"); if (!ss.ok) return ss;
@@ -906,10 +932,12 @@ const demo = {
       const ss = demo.staffSession(a, null); if (!ss.ok) return ss;
       const roles = [...["viewer", "supervisor", "admin"].map((v) => ({ value: v, label: ACCESS_NAME[v], station: demo.boxes(v).some((b) => STATION_BOXES.includes(b)) })),
         ...demo.db.roles.map((r) => ({ value: "role:" + r.id, label: r.name, station: r.perms.some((b) => STATION_BOXES.includes(b)) }))].filter((r) => demo.canGive(ss.e, r.value));
-      return { ok: true, staff: { id: ss.e.id, name: ss.e.name, role: ss.e.role, access: ss.e.access, role_label: demo.label(ss.e.access), perms: demo.boxes(ss.e.access) }, roles,
+      const masters = demo.boxes(ss.e.access).includes("stations") ? demo.db.employees.filter((e) => e.master && e.active && demo.shares(ss.e.contract_id, e.contract_id))
+        .map((e) => ({ id: e.id, label: e.name, mine: e.id === ss.e.id })) : undefined;
+      return { ok: true, staff: { id: ss.e.id, name: ss.e.name, role: ss.e.role, access: ss.e.access, role_label: demo.label(ss.e.access), perms: demo.boxes(ss.e.access), master: !!ss.e.master }, roles, masters,
         categories: [...demo.db.categories].sort((x, y) => x.sort - y.sort).map((c) => ({ id: c.id, name: c.name,
           names: demo.db.equipment.filter((q) => q.category_id === c.id).map((q) => q.name).sort() })),
-        employees: [...demo.db.employees].filter((e) => !e.is_guest).sort((x, y) => (y.active - x.active) || x.name.localeCompare(y.name)).map((e) => ({
+        employees: [...demo.db.employees].filter((e) => !e.is_guest && !e.master).sort((x, y) => (y.active - x.active) || x.name.localeCompare(y.name)).map((e) => ({
           id: e.id, name: e.name, employee_number: e.employee_number, role: e.role, access: e.access, role_label: demo.label(e.access),
           can_manage: e.id !== ss.e.id && demo.canManage(ss.e, e), can_badge: demo.canBadge(ss.e, e), active: e.active, has_badge: !!e.badge_uid, has_pin: !!e.pin })),
         untagged: demo.db.equipment.filter((q) => !q.nfc_uid && q.status !== "retired").map((q) => ({ id: q.id, name: q.name, category: demo.cat(q.category_id)?.name })) };
@@ -1147,7 +1175,7 @@ const demo = {
     if (this.db.org.status === "paused" && (fn === "activate_station" ? this.db.stations.some((x) => x.code && x.code === normCode(args.p_activation_code)) : this.station(args?.p_device_key))) {
       logCall(fn, "account_paused", true, performance.now() - t0); return { ok: false, error: "account_paused" };
     }
-    const res = clone(this.fns[fn](clone(args)));
+    const res = clone(await this.fns[fn](clone(args)));
     // The database stores times as timestamps; send them as ISO strings like Supabase does.
     ["checked_out_at", "due_at"].forEach((k) => { if (typeof res[k] === "number") res[k] = new Date(res[k]).toISOString(); });
     if (res.equipment && Array.isArray(res.equipment)) res.equipment.forEach((q) => { ["checked_out_at", "due_at"].forEach((k) => { if (q[k]) q[k] = new Date(q[k]).toISOString(); }); });
@@ -1822,7 +1850,7 @@ function reportHtml(rep, nMine) {
 }
 function chooseReportItem(uid) {
   const s = S.session; const item = S.saved.cache.equipment.find((q) => q.nfc_uid === uid);
-  if (!item) { beep("bad"); return toast("Tag not registered", "That tag isn't linked to any equipment. Give it to a supervisor."); }
+  if (!item) { beep("bad"); return toast("Tag not registered", `That tag isn't linked to any equipment. Give it to a supervisor. Tag ID ${fmtUid(uid)}`); }
   s.report = { step: "reason", item }; s.last = Date.now(); beep("ok"); renderMain();
 }
 // Send one report (or save it on the station when offline). Returns what happened.
@@ -1968,7 +1996,7 @@ async function refreshData(withConfig) {
       else if (c.error === "station_not_authorized") return lockedOut();
     }
     const r = await call("station_sync_cache", { p_device_key: S.saved.deviceKey });
-    if (r.ok) { S.saved.cache = { employees: r.employees, equipment: r.equipment, reach: r.reach ?? null, contract_names: r.contract_names || {}, visitors: r.visitors || {} }; S.saved.lastSync = clock.now(); persist(); renderStatus(); if (S.screen === "session") renderMain(); }
+    if (r.ok) { S.saved.cache = { employees: r.employees, equipment: r.equipment, reach: r.reach ?? null, contract_names: r.contract_names || {}, visitors: r.visitors || {}, tech: r.tech || [] }; S.saved.lastSync = clock.now(); persist(); renderStatus(); if (S.screen === "session") renderMain(); }
     else if (r.error === "station_not_authorized") lockedOut();
   } catch {}
 }
@@ -2003,6 +2031,7 @@ function handleTag(raw) {
   if (S.saved.paused && S.screen !== "setup") { beep("bad"); return toast("Station paused", "Nothing is being recorded right now. Ask your manager."); }
   if (S.screen === "setup") {
     if (S.wiz?.step === "admin") return claimAdminTag(uid);
+    if (S.wiz?.step !== "admin") { const t = (S.saved.cache?.tech || []).find((x) => x.uid === uid); if (t) return beginTech(t); }
     if (S.wiz?.step === "quickstart") {
       const staffEmp = (S.saved.cache?.employees || []).find((x) => x.badge_uid === uid && (x.role === "admin" || x.role === "manager"));
       if (staffEmp) return beginStaff(staffEmp, { fromSetup: true });
@@ -2020,6 +2049,10 @@ function handleTag(raw) {
   if (S.screen === "pin") { if (S.pinEntry && uid === S.pinEntry.emp.badge_uid) return; S.pinEntry = null; S.screen = "idle"; }
   const cache = S.saved.cache || { employees: [], equipment: [] };
   const emp = cache.employees.find((e) => e.badge_uid === uid);
+  // Master cards (migration 50) open the Admin menu, never a checkout. A tech card opens the station settings.
+  const tech = (cache.tech || []).find((t) => t.uid === uid);
+  if (tech && !S.visit) { if (S.session) endSession(); return beginTech(tech); }
+  if (emp?.master && !S.visit) { if (S.session) endSession(); S.lookup = null; return beginStaff(emp); }
   if (S.visit) {   // waiting for a manager to let a visitor in
     if (uid === S.visit.emp.badge_uid) return;
     if (emp && boxesOf(emp).includes("visitors") && serves(emp.contract_id)) return approveVisit(emp, null);
@@ -2287,6 +2320,40 @@ const ACCESS_NAME = { "": "Agent", viewer: "View Only", supervisor: "Supervisor"
 const OLD_BOXES = { employee: [], manager: ["people", "status", "visitors", "equipment"], admin: STATION_BOXES };
 const boxesOf = (e) => e?.perms || OLD_BOXES[e?.role] || [];
 const sCan = (box) => boxesOf(S.staff?.emp).includes(box);
+/* Tech cards (migration 50): the same slow hash as private.tech_offline_hash, so a tech's PIN can be checked with no connection. */
+async function techHash(id, pin) {
+  if (!window.crypto?.subtle) return null;   // no Web Crypto (old test browsers): no offline check
+  const bytes = (t) => Uint8Array.from(unescape(encodeURIComponent(t)), (c) => c.charCodeAt(0)); let h = id + ":" + pin;
+  for (let i = 0; i < 4000; i++) h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes(h + pin)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return h;
+}
+function beginTech(card) {
+  S.session = null; S.lookup = null; S.summary = null; S.toast = null;
+  S.pinEntry = { emp: { name: card.label || "Sonoran Point tech", role: "tech", badge_uid: card.uid }, tech: card, digits: "", error: "", at: Date.now() };
+  S.screen = "pin"; beep("ok"); render();
+}
+async function techLogin(card, pin) {
+  const P = S.pinEntry; let r;
+  try { r = await call("station_tech_login", { p_device_key: S.saved.deviceKey || "", p_uid: card.uid, p_pin: pin }); } catch { r = { ok: false, error: "offline" }; }
+  let offline = false;
+  if (!r.ok && r.error === "offline") {
+    if (card.hash && (await techHash(card.id, pin).catch(() => null)) === card.hash) { r = { ok: true, tech: card }; offline = true; }
+    else r = { ok: false, error: card.hash ? "wrong_pin" : "offline" };
+  }
+  if (r.ok) {
+    S.pinEntry = null;
+    S.staff = { emp: { name: r.tech.label || "Sonoran Point tech", role: "tech", role_label: "Sonoran Point tech", perms: ["stations"], badge_uid: card.uid, tech: true },
+                tech: true, techOffline: offline, pin, data: { categories: [], employees: [], untagged: [], roles: [] },
+                view: "menu", form: {}, field: null, capture: null, msg: null, busy: false, at: Date.now() };
+    S.screen = "staff"; beep("ok"); return render();
+  }
+  beep("bad");
+  if (r.error === "wrong_pin" && P) { P.digits = ""; P.error = r.tries_left != null ? `Wrong PIN. ${r.tries_left} ${r.tries_left === 1 ? "try" : "tries"} left.` : "Wrong PIN."; return renderMain(); }
+  S.pinEntry = null; S.screen = "idle"; render();
+  if (r.error === "pin_locked") toast("Card locked", "Too many wrong PINs. Try again in 15 minutes.");
+  else if (r.error === "offline") toast("No connection", "This card hasn't been saved on this station yet. Connect it once, then it works offline too.");
+  else toast("That card doesn't work here", "It may have been turned off.");
+}
 const roleText = (e) => e?.role_label || ROLE[e?.role] || "";
 const aRole = (label) => label === "Agent" ? "an Agent" : (/^[AEIOU]/i.test(label) ? "an " : "a ") + label;
 const KB_ROWS = ["1234567890", "QWERTYUIOP", "ASDFGHJKL-", "ZXCVBNM"];
@@ -2338,8 +2405,8 @@ function renderPin(el) {
   const P = S.pinEntry;
   el.innerHTML = `
     <div class="pinscreen">
-      <div><p class="tally" style="margin-bottom:1cqw">${esc(ROLE[P.emp.role] || "Staff")} fob</p>
-        <h2>${esc(P.emp.name)}</h2><p>Enter your PIN to open the admin menu.</p>
+      <div><p class="tally" style="margin-bottom:1cqw">${P.tech ? "Tech card" : P.emp.master ? "Master card" : `${esc(ROLE[P.emp.role] || "Staff")} fob`}</p>
+        <h2>${esc(P.emp.name)}</h2><p>${P.tech ? "Enter the card's PIN to open the station settings." : "Enter your PIN to open the admin menu."}</p>
         <div class="dots" aria-label="${P.digits.length} digits entered">${Array.from({ length: Math.max(4, P.digits.length) }, (_, i) => `<i class="${i < P.digits.length ? "f" : ""}"></i>`).join("")}</div>
         <div class="err" role="alert">${esc(P.error)}</div>
         <button class="sbtn" data-act="pinCancel">Cancel</button></div>
@@ -2350,7 +2417,7 @@ function renderPin(el) {
 function pinPress(k) {
   const P = S.pinEntry; if (!P) return; P.at = Date.now();
   if (k === "DEL") P.digits = P.digits.slice(0, -1);
-  else if (k === "OK") { if (P.digits.length >= 4) return P.opts?.visit ? approveVisit(P.emp, P.digits) : staffLogin(P.emp, P.digits, P.opts); P.error = "PINs are 4 to 8 digits."; }
+  else if (k === "OK") { if (P.digits.length >= 4) return P.tech ? techLogin(P.tech, P.digits) : P.opts?.visit ? approveVisit(P.emp, P.digits) : staffLogin(P.emp, P.digits, P.opts); P.error = "PINs are 4 to 8 digits."; }
   else if (P.digits.length < 8) { P.digits += k; P.error = ""; }
   renderMain();
 }
@@ -2358,7 +2425,7 @@ async function staffLogin(emp, pin, opts = {}) {
   let r; try { r = await call("station_staff_login", { p_device_key: S.saved.deviceKey, p_badge_uid: emp.badge_uid, p_pin: pin }); } catch { r = { ok: false, error: "offline" }; }
   if (r.ok) {
     S.pinEntry = null;
-    S.staff = { emp: { ...emp, ...r.staff, badge_uid: emp.badge_uid }, pin, data: { categories: r.categories, employees: r.employees, untagged: r.untagged || [], roles: r.roles || [] },
+    S.staff = { emp: { ...emp, ...r.staff, badge_uid: emp.badge_uid }, pin, data: { categories: r.categories, employees: r.employees, untagged: r.untagged || [], roles: r.roles || [], masters: r.masters },
                 view: "menu", form: {}, field: null, capture: null, msg: null, busy: false, at: Date.now(), fromSetup: !!opts.fromSetup };
     if (opts.view === "addEmp") Object.assign(S.staff, { view: "addEmp", form: { role: "" }, field: "first" });
     if (opts.view === "addEq") Object.assign(S.staff, { view: "addEq", form: {}, field: "category" });
@@ -2383,9 +2450,11 @@ function exitStaff() {
   render();
 }
 async function reloadStaffData() {
+  if (S.staff?.tech) return;
   try {
     const r = await call("station_staff_login", { p_device_key: S.saved.deviceKey, p_badge_uid: S.staff.emp.badge_uid, p_pin: S.staff.pin });
-    if (r.ok && S.staff) S.staff.data = { categories: r.categories, employees: r.employees, untagged: r.untagged || [], roles: r.roles || [] };
+    if (S.staff?.tech) return;
+    if (r.ok && S.staff) S.staff.data = { categories: r.categories, employees: r.employees, untagged: r.untagged || [], roles: r.roles || [], masters: r.masters };
   } catch {}
   refreshData();
 }
@@ -2436,6 +2505,7 @@ function formFields() {
     { k: "asset", label: "Asset tag", type: "code", optional: true },
   ];
   if (T.view === "setPin") return [{ k: "pin", label: "New PIN", type: "pin" }];
+  if (T.view === "masterPin") return [{ k: "pin", label: "PIN for the card", type: "pin" }, { k: "pin2", label: "Same PIN again", type: "pin" }];
   if (T.view === "guest") return [{ k: "name", label: "Guest's name", type: "text" }, { k: "company", label: "Company or agency", type: "upper" }];
   return [];
 }
@@ -2470,7 +2540,7 @@ function kbPress(k) {
   else if (v.length < 40) v += fd.type === "text" && v && !v.endsWith(" ") && !v.endsWith("-") ? k.toLowerCase() : k;
   T.form[fd.k] = v; setMsg(); renderMain();
 }
-function staffPrimary() {
+async function staffPrimary() {
   const T = S.staff, f = T.form;
   if (T.view === "addEmp") {
     if (!(f.first || "").trim()) { T.field = "first"; setMsg("bad", "Enter their first name."); return renderMain(); }
@@ -2487,6 +2557,15 @@ function staffPrimary() {
     if (!(f.company || "").trim()) { T.field = "company"; setMsg("bad", "Enter their company or agency, like FAA."); return renderMain(); }
     T.lend = { id: null, name: f.name.trim(), company: f.company.trim(), items: [] };
     T.capture = { kind: "guestItem" }; T.field = null; setMsg(); return renderMain();
+  }
+  if (T.view === "masterPin") {
+    if (!validPin(f.pin)) { T.field = "pin"; setMsg("bad", "PINs are 4 to 8 digits."); return renderMain(); }
+    if (f.pin !== f.pin2) { T.form.pin2 = ""; T.field = "pin2"; setMsg("bad", "The two PINs don't match. Enter it again."); return renderMain(); }
+    const r = await staffCall("station_add_master_card", { p_new_uid: T.newMaster, p_new_pin: f.pin, p_label: null });
+    if (!S.staff) return;
+    if (r.ok) { await reloadStaffData(); return staffDone(`${r.card.label} is ready`, "Tap it and enter its PIN to open this menu on any of your stations. Keep it somewhere safe.", "masters", "Back to master cards"); }
+    beep("bad"); setMsg("bad", { badge_in_use: "That card is already someone's badge.", tag_in_use: "That tag is on a piece of equipment.", tech_card: "That's a Sonoran Point tech card.",
+      admin_only: "Only an Admin can make master cards.", offline: "No connection. Try again in a moment." }[r.error] || "That didn't work. Try again."); return renderMain();
   }
   if (T.view === "setPin") {
     if (!validPin(f.pin)) { setMsg("bad", "PINs are 4 to 8 digits."); return renderMain(); }
@@ -2505,16 +2584,21 @@ function renderStaff(el) {
   const msg = T.msg ? `<div class="st-msg ${T.msg.tone}" role="status">${esc(T.msg.text)}</div>` : "";
   let body = "";
   if (T.capture) body = captureHtml();
+  else if (T.view === "menu" && T.tech) body = `<div class="tiles">
+      <button class="tile primary" data-act="station"><b>Station settings</b><span>${T.techOffline ? "Wi-Fi and sync (no connection right now)" : "Wi-Fi, server, sync, sounds, unpair"}</span></button>
+      ${T.techOffline ? "" : `<button class="tile" data-act="techInfo"><b>About this station</b><span>Name, company, version, saved taps</span></button>`}
+    </div>`;
   else if (T.view === "menu") body = `<div class="tiles">
       ${sCan("people") ? `<button class="tile" data-act="addEmp"><b>Add employee</b><span>Name, then their badge or its barcode</span></button>` : ""}
       ${sCan("equipment") ? `<button class="tile" data-act="addEq"><b>Add ${esc(term().equipment.toLowerCase())}</b><span>Name, then its tag or barcode</span></button>` : ""}
       ${sCan("status") || sCan("equipment") ? `<button class="tile" data-act="item"><b>${esc(term().equipment)} status</b><span>Lost, out of service, new tag</span></button>` : ""}
       ${sCan("people") || sCan("remove_people") ? `<button class="tile" data-act="people"><b>Employees</b><span>${(T.data.roles || []).length ? "Roles, PINs, badges" : "Replace a lost badge"}${sCan("remove_people") ? ", deactivate" : ""}</span></button>` : ""}
       ${sCan("visitors") ? `<button class="tile" data-act="guest"><b>Lend to a guest</b><span>Flashlights, mirrors and more for visitors without a badge</span></button>` : ""}
+      ${sCan("stations") && T.data.masters ? `<button class="tile" data-act="masters"><b>Master cards</b><span>${T.data.masters.length} card${T.data.masters.length === 1 ? "" : "s"} · add a spare or turn off a lost one</span></button>` : ""}
       <button class="tile" data-act="station"><b>Station</b><span>${admin ? "Wi-Fi, server, sync, unpair" : "Sync and connection"}</span></button>
-      <button class="tile primary" data-act="checkout"><b>Check out ${esc(term().equipment.toLowerCase())}</b><span>Use your fob like a badge</span></button>
+      ${T.emp.master ? "" : `<button class="tile primary" data-act="checkout"><b>Check out ${esc(term().equipment.toLowerCase())}</b><span>Use your fob like a badge</span></button>`}
     </div>`;
-  else if (["addEmp", "addEq", "setPin", "guest"].includes(T.view)) body = formHtml();
+  else if (["addEmp", "addEq", "setPin", "guest", "masterPin"].includes(T.view)) body = formHtml();
   else if (T.view === "item") body = itemHtml();
   else if (T.view === "lend") body = lendHtml();
   else if (T.view === "people") body = `<div class="people fit" data-fit=",dense,dense tight">${T.data.employees.map((e) =>
@@ -2522,6 +2606,8 @@ function renderStaff(el) {
         <small>${e.access || e.role !== "employee" ? `<span class="r">${esc(roleText(e))}</span> · ` : ""}${e.active ? (e.has_badge ? esc(e.employee_number || "Badge set") : "No badge") : "Inactive"}</small></button>`).join("")}</div>`;
   else if (T.view === "person") body = personHtml();
   else if (T.view === "station") body = stationSettingsHtml();
+  else if (T.view === "masters") body = mastersHtml();
+  else if (T.view === "techInfo") body = techInfoHtml();
   else if (T.view === "untagged") body = `<p class="prompt" style="font-size:2.6cqw;margin:0">Pick the item, then tap its new tag<small>Added on the dashboard without a tag.</small></p>
       <div class="people fit" data-fit=",dense,dense tight">${(T.data.untagged || []).map((q) =>
         `<button class="person" data-pick="tagq:${q.id}"><b>${esc(q.name)}</b><small>${esc(q.category || "")}</small></button>`).join("")}</div>`;
@@ -2541,7 +2627,7 @@ function formHtml() {
     return `<button class="fld ${x.k === T.field ? "on" : ""} ${x.type === "role" || x.type === "category" ? "choice" : ""}" data-field="${x.k}"><small>${esc(x.label)}</small>
       <span class="v">${v ? esc(v) : x.optional ? "<i>Optional</i>" : ""}</span></button>`;
   }).join("");
-  const action = T.view === "addEmp" ? "Next: badge or barcode" : T.view === "addEq" ? "Next: tag or barcode" : T.view === "guest" ? "Next: tap the items" : "Save PIN";
+  const action = T.view === "addEmp" ? "Next: badge or barcode" : T.view === "addEq" ? "Next: tag or barcode" : T.view === "guest" ? "Next: tap the items" : T.view === "masterPin" ? "Save master card" : "Save PIN";
   let right;
   if (fd.type === "role") right = `<div class="picks" style="grid-template-columns:1fr">${[roleInfo(""), ...(T.data.roles || [])].map((r) =>
       `<button class="pickb ${(T.form.role || "") === r.value ? "on" : ""}" data-pick="role:${esc(r.value)}">${esc(r.label)}<small>${
@@ -2564,6 +2650,9 @@ function captureHtml() {
     replaceBadge: ["Tap the replacement badge", `For ${T.person?.name}. Their old badge stops working.`, ""],
     replaceTag: ["Tap the replacement tag", `For ${T.item?.equipment.name}. The old tag stops working.`, ""],
   }[c.kind];
+  if (c.kind === "masterCard") return `<div class="capture"><div class="rings" aria-hidden="true"><span></span><span></span><span></span>${BADGE_SVG}</div>
+      <div><h3>Tap the new master card</h3><p>Use a blank card that isn't anyone's badge. It will open this menu on every station you manage, with its own PIN.</p>
+        <div class="row" style="display:flex;gap:1cqw"><button class="sbtn" data-act="cancelCapture">Cancel</button></div></div></div>`;
   if (c.kind === "guestItem") {
     const G = T.lend, last = G.items[G.items.length - 1];
     return `<div class="capture"><div class="rings" aria-hidden="true"><span></span><span></span><span></span>${BADGE_SVG}</div>
@@ -2604,6 +2693,11 @@ async function handleCapture(uid) {
     beep("ok"); setMsg();
     if (c.uid && c.code) return saveCapture();
     return renderMain();
+  } else if (c.kind === "masterCard") {
+    const cache = S.saved.cache || { employees: [], equipment: [] };
+    if (cache.employees.some((x) => x.badge_uid === uid)) { beep("bad"); setMsg("bad", "That card is already someone's badge. Use a blank one."); return renderMain(); }
+    if (cache.equipment.some((x) => x.nfc_uid === uid)) { beep("bad"); setMsg("bad", "That tag is on a piece of equipment. Use a blank card."); return renderMain(); }
+    beep("ok"); Object.assign(T, { newMaster: uid, capture: null, view: "masterPin", form: {}, field: "pin" }); setMsg(); return renderMain();
   } else if (c.kind === "guestItem") {
     const cache = S.saved.cache || { employees: [], equipment: [] }, code = uidToCode(uid);
     if (cache.employees.some((x) => x.badge_uid === uid || (code && x.barcode === code))) { beep("bad"); setMsg("bad", "That's a badge. Tap the items you're lending."); return renderMain(); }
@@ -2716,13 +2810,34 @@ function stationSettingsHtml() {
   const srvTxt = S.saved.mode === "demo" ? "Hosted <i>(default)</i>" : esc(S.saved.url);
   return `<div class="setrows">
       <div class="setrow"><small>Wi-Fi</small><span class="v">${wifiTxt}</span><button class="sbtn" data-act="changeWifi">Change</button></div>
-      ${window.SP_TRY ? "" : `<div class="setrow"><small>Server</small><span class="v">${srvTxt}</span><button class="sbtn" data-act="changeServer">Change</button></div>`}
+      ${window.SP_TRY || T.techOffline ? "" : `<div class="setrow"><small>Server</small><span class="v">${srvTxt}</span><button class="sbtn" data-act="changeServer">Change</button></div>`}
       <div class="setrow"><small>Sync</small><span class="v">${S.online ? "Online" : "Offline"} · ${q ? `${q} waiting` : S.saved.lastSync ? "synced " + esc(fmtTime(S.saved.lastSync)) : "not synced yet"}</span>
         <button class="sbtn" data-act="syncNow">Sync now</button></div>
       <div class="setrow"><small>Sounds</small><span class="v">${soundOn() ? "On" : "Off"}</span>
         <span style="display:flex;gap:.6cqw"><button class="sbtn" data-act="soundTest">Test</button><button class="sbtn" data-act="soundToggle">${soundOn() ? "Turn off" : "Turn on"}</button></span></div>
       <div class="setrow"><small>Station</small><span class="v">${esc(S.saved.config?.station.name || "")} <i>· ${VERSION}</i></span>
-        ${window.SP_TRY ? "" : `<button class="sbtn danger" data-act="askUnpair">Unpair…</button>`}</div>
+        ${window.SP_TRY || T.techOffline ? "" : `<button class="sbtn danger" data-act="askUnpair">Unpair…</button>`}</div>
+    </div>`;
+}
+function mastersHtml() {
+  const T = S.staff, list = T.data.masters || [];
+  if (T.confirmMaster) { const c = list.find((x) => x.id === T.confirmMaster);
+    return `<div class="donebox"><h3>Turn off ${esc(c?.label || "this card")}?</h3><p>It stops opening the Admin menu right away. Do this if a card is lost.</p>
+      <div class="row"><button class="sbtn danger" data-act="dropMasterYes">Turn it off</button><button class="sbtn" data-act="dropMasterNo">Cancel</button></div></div>`; }
+  return `<div class="setrows">
+      <p style="margin:0 0 1cqw;font-size:1.9cqw;color:var(--screen-muted)">A master card opens this menu on every station you manage. It has its own PIN and can't check anything out.</p>
+      ${list.map((c) => `<div class="setrow"><small>${c.mine ? "In use now" : "Card"}</small><span class="v">${esc(c.label)}${c.contract ? ` <i>· ${esc(c.contract)}</i>` : ""}</span>
+        ${c.mine ? "" : `<button class="sbtn danger" data-act="dropMaster" data-id="${esc(c.id)}">Turn off</button>`}</div>`).join("") || `<p>No master cards yet.</p>`}
+      <div class="row" style="display:flex;gap:1cqw;margin-top:1cqw"><button class="sbtn primary" data-act="addMaster">Add a master card</button></div>
+    </div>`;
+}
+function techInfoHtml() {
+  const c = S.saved.config, q = S.saved.queue.length;
+  return `<div class="setrows">
+      <div class="setrow"><small>Station</small><span class="v">${esc(c?.station.name || "Not set up")}</span></div>
+      <div class="setrow"><small>Company</small><span class="v">${esc(c?.organization?.name || "")}</span></div>
+      <div class="setrow"><small>Version</small><span class="v">${esc(VERSION)}</span></div>
+      <div class="setrow"><small>Saved taps</small><span class="v">${q ? `${q} waiting to sync` : "All synced"}${S.saved.lastSync ? ` · last ${esc(fmtTime(S.saved.lastSync))}` : ""}</span></div>
     </div>`;
 }
 function serverHtml() {
@@ -2852,6 +2967,17 @@ document.addEventListener("click", async (e) => {
   if (a === "checkout") { const emp = T.emp; S.staff = null; return startSession({ id: emp.id, name: emp.name, badge_uid: emp.badge_uid, role: emp.role }); }
   if (a === "primary") return staffPrimary();
   if (a === "saveCapture") return saveCapture();
+  if (a === "masters") { Object.assign(T, { view: "masters", capture: null, confirmMaster: null }); setMsg(); return renderMain(); }
+  if (a === "addMaster") { Object.assign(T, { view: "masters", capture: { kind: "masterCard" } }); setMsg(); return renderMain(); }
+  if (a === "dropMaster") { T.confirmMaster = t.dataset.id; return renderMain(); }
+  if (a === "dropMasterNo") { T.confirmMaster = null; return renderMain(); }
+  if (a === "dropMasterYes") {
+    const r = await staffCall("station_remove_master_card", { p_card: T.confirmMaster }); if (!S.staff) return;
+    T.confirmMaster = null;
+    if (r.ok) { await reloadStaffData(); beep("ok"); setMsg("ok", "Master card turned off. It won't open anything now."); return renderMain(); }
+    beep("bad"); setMsg("bad", r.error === "in_use" ? "You can't turn off the card you're using." : "That didn't work. Try again."); return renderMain();
+  }
+  if (a === "techInfo") { T.view = "techInfo"; setMsg(); return renderMain(); }
   if (a === "guest") { Object.assign(T, { view: "guest", form: {}, field: "name", capture: null, lend: null }); setMsg(); return renderMain(); }
   if (a === "guestDone") { const G = T.lend, last = G.items[G.items.length - 1], n = G.items.length;
     return staffDone(`Lent to ${G.name}`, `${n} item${n === 1 ? "" : "s"}${last?.due ? `, due back by ${fmtTime(last.due)}${last.shift ? ` (end of the ${last.shift} shift)` : ""}` : ""}. When they bring ${n === 1 ? "it" : "them"} back, tap your badge and the ${n === 1 ? "item" : "items"} like any return.`, "guest", "Lend to another guest"); }

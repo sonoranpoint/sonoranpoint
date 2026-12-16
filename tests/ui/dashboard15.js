@@ -22,6 +22,12 @@ const wrap = () => doc.querySelector(".wrap");
   E("const q = DB.equipment.find(x => !x.holder && x.status === 'available'); q.holder = 'g1'; q.out_at = Date.now(); window.__q = q.id; render()");
   check(E("api.equipment().find(x => x.id === window.__q).holderName") === "Pat Kim (guest, FAA)", "an item a guest has says who has it");
   check(!E("api.employees().some(e => e.id === 'g1')"), "guests stay out of the people lists");
+  // Master cards (migration 50): never a person; Admins see them under Settings and can turn one off.
+  check(!E("api.employees().some(e => e.master)"), "master cards aren't people");
+  E("S.drawer = null"); dom.window.location.hash = "#settings"; await sleep(30);
+  check(/Master cards/.test(wrap().textContent) && /Master card 1/.test(wrap().textContent), "Settings lists the master cards");
+  wrap().querySelector('[data-act="dropMaster"]').click(); await sleep(20);
+  check(!E("DB.employees.find(e => e.id === 'mc1').active") && /No master cards/.test(wrap().textContent), "a lost card is turned off from the dashboard");
   check(errors.length === 0, "no script errors " + errors.join(";"));
   process.exit();
 })().catch((e) => { console.log("CRASH", e.stack); process.exit(1); });

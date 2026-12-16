@@ -155,6 +155,17 @@ See README.md for the full product description.
   station's contract first), else the item's limit, else midnight. Returns: anyone taps them in; trigger `guest_return_flag` swaps
   returned_by_other for guest_return. Txn flag 'guest', notes "Lent by <name>". Dashboard: `api.guests()`, People › Guests pill (`guestRows`),
   `dGuest` (dEmployee hands off), `guestName(e)` = "Pat Kim (guest, FAA)" in holders/activity. Demo: guest g1. Tests: station15, dashboard15.
+- Master cards and tech cards (migration 50, not run yet). Company master card = an employees row (`is_master_card`, access_role owner,
+  no number, label in first_name) so staff_session/staff_with work unchanged; full Admin menu with its own PIN, no Check out, hidden from
+  every people list (station login list, dashboard `api.employees`, search, counts). Made by `private.make_master_card` from the console
+  (`platform_add_master_card`, customer page "Master cards", `custMasters`; one ships with each unit) or at a station by an Admin
+  (`station_add_master_card`, Admin menu › Master cards, `mastersHtml`, capture kind `masterCard` -> view `masterPin`); turned off by
+  `station_remove_master_card` / dashboard Settings (`masterCardsPanel`, `remove_master_card`) / console. Staff login sends `masters` + `staff.master`.
+  Tech cards = `private.tech_cards` (Sonoran Point's, console Team › "Tech cards", `techPanel`, PIN 6-8 digits): `station_tech_login` opens
+  station settings only (S.staff.tech, menu = Station settings + About). Sync cache `tech` [{id, uid, label, hash}] where hash =
+  `private.tech_offline_hash` (4000 rounds sha256, mirrored by station `techHash`), so offline the station checks the PIN itself and offers
+  only Wi-Fi + sync (`techOffline`: no server/unpair). Station taps: tech card or `cache.employees[].master` go straight to the PIN screen.
+  Unknown tags show their tag ID (for typing into the console). Tests: station16, console_cards, dashboard15.
 - Migration 44: shift names are unique per contract (`shifts_name` index on org, coalesce(contract), name), not per company.
 - Dashboard: `PERMS`, `ROLE_PERMS`, `has(perm)`, `roleLabel`, `roleOptions` ("role:<id>" values), Team page "Your roles" (`vRoles`).
   Console team panel lists the customer's roles in its role picker (`roleName`, `splitRole`).
