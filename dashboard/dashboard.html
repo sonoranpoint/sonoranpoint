@@ -342,6 +342,12 @@ label.btn { cursor: pointer; } label.btn.disabled { opacity: .55; cursor: defaul
 .bc-lab .bc { flex: 1; width: 100%; min-height: 0; margin: .03in 0; }
 .bc-lab .bot { display: flex; justify-content: space-between; gap: .06in; white-space: nowrap; } .lab .code { font-family: "Courier New", monospace; font-weight: 700; font-size: 7.5pt; }
 .lab .co { color: #333; overflow: hidden; text-overflow: ellipsis; }
+.lab .lg { height: .16in; max-width: .7in; object-fit: contain; object-position: left center; flex: none; }
+.bc-lab .top { align-items: center; } .bc-lab .top b { flex: 1; min-width: 0; }
+.qr-lab .txt .lg { align-self: flex-start; }
+.lab .found { display: block; font-size: 6.5pt; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot.big .lab .lg { height: .32in; max-width: 1.4in; } .slot.big .lab .found { font-size: 9.5pt; }
+.slot.big .qr-lab .txt > .found { white-space: normal; line-height: 1.2; } .lab .found .ph { font-style: normal; white-space: nowrap; }
 .qr-lab { flex-direction: row; gap: .08in; align-items: center; } .qr-lab .qr, .qr-lab .qr-wait { height: 100%; aspect-ratio: 1; flex: none; } .qr-lab .qr-wait { background: #eee; }
 .qr-lab .txt { display: flex; flex-direction: column; gap: .02in; min-width: 0; } .qr-lab .txt > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slot.big { padding: .16in .2in; } .slot.big .lab b { font-size: 14pt; } .slot.big .lab span { font-size: 10pt; } .slot.big .lab .code { font-size: 11pt; }
@@ -2467,11 +2473,15 @@ function labelCodes(kind, list) {
   }
   return out;
 }
+// The "if found" phone number printed on labels: typed on the labels page, saved for the company by whole-company Admins and Managers.
+const labPhone = (L) => String(L.phone ?? DB.org.settings?.found_phone ?? "").trim().slice(0, 30);
 function labelHtml(x, code, L) {
   const lines = L.kind === "equipment" ? [x.name, L.showExtra && x.asset && x.asset !== code ? x.asset : ""] : [x.name, L.showExtra && x.number && x.number !== code ? "# " + x.number : ""];
   const co = L.showCompany ? `<span class="co">${esc(DB.org.name)}</span>` : "";
-  if (L.type === "qr") return `<div class="lab qr-lab">${window.qrcode ? qrSvg(code) : `<span class="qr-wait"></span>`}<div class="txt"><b>${esc(lines[0])}</b>${lines[1] ? `<span>${esc(lines[1])}</span>` : ""}<span class="code">${esc(code)}</span>${co}</div></div>`;
-  return `<div class="lab bc-lab"><div class="top"><b>${esc(lines[0])}</b>${lines[1] ? `<span>${esc(lines[1])}</span>` : ""}</div>${code128Svg(code)}<div class="bot"><span class="code">${esc(code)}</span>${co}</div></div>`;
+  const logo = L.showLogo && DB.org.logo_url ? `<img class="lg" src="${esc(DB.org.logo_url)}" alt="">` : "";
+  const ph = labPhone(L), found = ph ? `<span class="found">If found, please call <i class="ph">${esc(ph)}</i></span>` : "";
+  if (L.type === "qr") return `<div class="lab qr-lab">${window.qrcode ? qrSvg(code) : `<span class="qr-wait"></span>`}<div class="txt">${logo}<b>${esc(lines[0])}</b>${lines[1] ? `<span>${esc(lines[1])}</span>` : ""}<span class="code">${esc(code)}</span>${co}${found}</div></div>`;
+  return `<div class="lab bc-lab"><div class="top">${logo}<b>${esc(lines[0])}</b>${lines[1] ? `<span>${esc(lines[1])}</span>` : ""}</div>${code128Svg(code)}<div class="bot"><span class="code">${esc(code)}</span>${co}</div>${found}</div>`;
 }
 // Pages of labels, positioned in inches so they land on the sheet.
 function labelPages(items, codes, L) {
@@ -2481,7 +2491,7 @@ function labelPages(items, codes, L) {
     const c = i % sh.cols, r = Math.floor(i / sh.cols);
     return `<div class="slot ${sh.size[1] >= 2 ? "big" : ""}" style="left:${sh.start[0] + c * sh.pitch[0]}in;top:${sh.start[1] + r * sh.pitch[1]}in;width:${sh.size[0]}in;height:${sh.size[1]}in">${x ? labelHtml(x, codes.get(x.id).code, L) : ""}</div>`; }).join("")}</div>`);
 }
-const labDefaults = (kind) => ({ kind, type: "barcode", sheet: "a5160", startAt: 1, showCompany: true, showExtra: true, cat: "", q: "", off: new Set() });
+const labDefaults = (kind) => ({ kind, type: "barcode", sheet: "a5160", startAt: 1, showCompany: true, showLogo: true, showExtra: true, phone: null, cat: "", q: "", off: new Set() });
 function vLabels() {
   const L = S.lab || (S.lab = labDefaults("equipment"));
   const isEq = L.kind === "equipment", canEdit = isEq ? has("equipment") : has("people");
@@ -2516,7 +2526,10 @@ function vLabels() {
           <label>Label sheet<select class="field" data-act-change="labSheet">${Object.entries(SHEETS).map(([k, s]) => `<option value="${k}" ${L.sheet === k ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
           ${sh.cols * sh.rows > 1 ? `<label>Start at label<small>Skip labels already used on a part-used sheet (1 is top left)</small><input class="field" type="number" min="1" max="${sh.cols * sh.rows}" data-act-change="labStart" value="${L.startAt}"></label>` : ""}
           <label class="lab-check"><input type="checkbox" data-act-change="labCompany" ${L.showCompany ? "checked" : ""}> Company name on each label</label>
+          ${DB.org.logo_url ? `<label class="lab-check"><input type="checkbox" data-act-change="labLogo" ${L.showLogo ? "checked" : ""}> Company logo on each label</label>` : ""}
           <label class="lab-check"><input type="checkbox" data-act-change="labExtra" ${L.showExtra ? "checked" : ""}> ${isEq ? "Asset tag" : "Employee #"} on each label</label>
+          <label>If found, please call<small>${canCompany() ? "Printed on every label so someone who finds it can call you. Saved for everyone who prints labels." : "Printed on every label. Only for this print: ask an Admin to save it for everyone."}</small>
+            <input class="field" id="labPhone" type="tel" maxlength="30" autocomplete="off" placeholder="Phone number (leave blank to leave it off)" value="${esc(labPhone(L))}"></label>
         </div></section>
         <section class="panel"><div class="panel-b" style="display:grid;gap:10px">
           <p style="margin:0"><b>${picked.length} label${picked.length === 1 ? "" : "s"}</b> · ${pages.length} ${sh.cols * sh.rows > 1 ? "sheet" : "label"}${pages.length === 1 ? "" : "s"}</p>
@@ -2531,6 +2544,8 @@ function vLabels() {
 }
 async function printLabels() {
   const L = S.lab, P = S.labPrint; if (!P?.picked.length) return;
+  const ph = labPhone(L);
+  if (canCompany() && ph !== String(DB.org.settings?.found_phone ?? "")) api.saveSettings({ settings: { ...DB.org.settings, found_phone: ph || null } });
   if (L.type === "qr") { try { await loadQr(); } catch (e) { return toast(e.message); } }
   const fresh = P.picked.filter((x) => P.codes.get(x.id).isNew).map((x) => [x.id, P.codes.get(x.id).code]);
   if (fresh.length) { const r = api.setBarcodes(L.kind, fresh); if (!r.ok) return toast(r.error); }
@@ -3498,6 +3513,7 @@ document.addEventListener("input", (e) => {
   if (e.target.id === "gsearch") { S.gq = e.target.value; const r = $("#gsResults"); r.innerHTML = searchResults(S.gq); r.hidden = !S.gq.trim(); return; }
   if (e.target.id === "handNote") { const c = handCurrent(); if (c) (S.f.handNote ||= {})[c[0].key] = e.target.value; return; }
   if (e.target.id === "impText") { S.imp.text = e.target.value; return; }
+  if (e.target.id === "labPhone") { S.lab.phone = e.target.value; const pos = e.target.selectionStart; render(); const el = $("#labPhone"); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch {} } return; }
   if (e.target.id === "labQ") { S.lab.q = e.target.value; const pos = e.target.selectionStart; render(); const el = $("#labQ"); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch {} } return; }
   const k = e.target.dataset.f; if (!k) return;
   S.f[k] = e.target.value; const pos = e.target.selectionStart; render();
@@ -3542,7 +3558,7 @@ document.addEventListener("change", (e) => {
   if (t.dataset.actChange && t.dataset.actChange.startsWith("lab")) {
     const L = S.lab, k = t.dataset.actChange;
     if (k === "labCat") L.cat = t.value; if (k === "labType") L.type = t.value; if (k === "labSheet") { L.sheet = t.value; L.startAt = 1; }
-    if (k === "labStart") L.startAt = Math.max(1, parseInt(t.value, 10) || 1); if (k === "labCompany") L.showCompany = t.checked; if (k === "labExtra") L.showExtra = t.checked;
+    if (k === "labStart") L.startAt = Math.max(1, parseInt(t.value, 10) || 1); if (k === "labCompany") L.showCompany = t.checked; if (k === "labLogo") L.showLogo = t.checked; if (k === "labExtra") L.showExtra = t.checked;
     return render(); }
   if (t.dataset.actChange === "impHead") { S.imp.hasHead = t.checked; return render(); }
   if (t.dataset.actChange === "impCat") { S.imp.defCat = t.value; return render(); }

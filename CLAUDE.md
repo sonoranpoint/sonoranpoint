@@ -213,6 +213,9 @@ See README.md for the full product description.
   Sheets in `SHEETS` (Avery 5160, 5163, 2.25x1.25 label printer), start-at position. `labelCodes` gives things without a barcode their
   asset tag / employee # if usable and free, else EQ-/EMP- + 6 chars; `printLabels` saves them first (`api.setBarcodes`; equipment needs
   managers+) then prints `#printRoot` with an @page size.
+  Labels can carry the company logo (`L.showLogo`, `organizations.logo_url`, `.lg`) and "If found, please call <phone>" (`labPhone(L)`, `.found`):
+  the number is typed on the labels page (`#labPhone`, `L.phone`) and saved as `organizations.settings.found_phone` when a whole-company
+  Admin/Manager prints (`canCompany()`); others use it for that print only. No migration (settings jsonb).
 
 ## Requests (migration 28)
 - Console "Requests" (`vRequests`/`vRequest`): every contact form message (`private.contact_requests`) plus ones added by hand

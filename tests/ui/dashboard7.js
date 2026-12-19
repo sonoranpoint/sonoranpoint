@@ -44,6 +44,17 @@ const change = async (el, v) => { if (typeof v === "boolean") el.checked = v; el
   dom.window.qrcode = require("qrcode-generator");
   await change(doc.querySelector('[data-act-change="labType"]'), "qr"); await change(doc.querySelector('[data-act-change="labSheet"]'), "roll");
   check(doc.querySelectorAll(".lab-preview .slot svg.qr").length === 1 && /First of \d+/.test(page()) && !doc.querySelector('[data-act-change="labStart"]'), "QR on the label printer: one label per page, no start position", doc.querySelectorAll(".lab-preview .slot svg.qr").length + " " + /First label/.test(page()) + " " + !!doc.querySelector('[data-act-change="labStart"]') + " " + E("S.lab.type"));
+  // Logo and "If found, please call"
+  E("DB.org.logo_url = 'data:image/png;base64,AAA'; S.lab.phone = null; DB.org.settings.found_phone = null"); E("render()"); await sleep(20);
+  check(!doc.querySelector(".lab-preview .found") && doc.querySelector('[data-act-change="labLogo"]') && doc.querySelector(".lab-preview .lab .lg"), "with a logo: it's on the labels (and can be turned off); no phone yet, no found line");
+  const ph = doc.querySelector("#labPhone"); ph.value = "(602) 555-0142"; ph.dispatchEvent(new dom.window.Event("input", { bubbles: true })); await sleep(30);
+  check(/If found, please call \(602\) 555-0142/.test(doc.querySelector(".lab-preview .slot").textContent), "the phone number goes on every label: If found, please call …");
+  E("window.print = () => {}"); await click('[data-act="labPrint"]'); await sleep(120);
+  check(E("DB.org.settings.found_phone") === "(602) 555-0142", "printing saves it for the company (whole-company Admin/Manager)");
+  E("S.lab = labDefaults('equipment')"); E("render()"); await sleep(20);
+  check(doc.querySelector("#labPhone").value === "(602) 555-0142", "next time it's filled in");
+  await change(doc.querySelector('[data-act-change="labLogo"]'), false);
+  check(!doc.querySelector(".lab-preview .lab .lg"), "logo can be left off");
   // Employees
   await click('[data-act="labKind"][data-k="employees"]');
   check(doc.querySelector(".snav a.on")?.textContent.includes("People") && /badges/.test(page()), "Employees tab: badge labels, under Employees");
