@@ -52,7 +52,8 @@ See README.md for the full product description.
   Waiting screen `.idle2`: centered "Tap your badge" + an arrow at the reader (`readerAt()`, `S.saved.readerAt` below/left/right/above/off,
   Admin menu › Station › Reader "Move it" = act `readerNext`). After each tap in a session `flash(res)` (from `replaceResult`) shows `#flash` over
   the screen: ok green / ret blue / warn amber / bad red, `FLASH_MS` 1.8 s, bad 4 s, a touch closes it (`endFlash`; cleared on start/end of a visit).
-  Admin menu tiles via `tileHtml(act, title, sub, icon, tint, primary)` + `TILE_ICO`. Tests: station17.
+  Admin menu tiles via `tilesHtml([...])` (up to 6 in 3 columns, 7+ in 4, the last tile spans any gap so it always fits one screen) of
+  `tileHtml(act, title, sub, icon, tint, primary)` + `TILE_ICO`. Tests: station17.
 
 ## Contracts
 - A company's work is split into contracts (customer's own word: `terminology.contract`), a tree in `public.contracts`.

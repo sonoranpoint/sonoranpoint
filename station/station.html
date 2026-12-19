@@ -384,6 +384,8 @@ html.kiosk .screen { border-radius: 0; }
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 1fr; gap: 1.2cqw; flex: 1; min-height: 0; }
 .tile { background: var(--screen-card); border: 2px solid var(--screen-line); border-radius: 1.3cqw; padding: 1.4cqw 1.6cqw; text-align: left; display: flex; flex-direction: column; justify-content: flex-end; gap: .4cqw; color: var(--screen-ink); }
 .tile b { font-family: var(--display); font-size: 3cqw; font-weight: 700; line-height: 1; }
+.tiles { grid-auto-rows: minmax(0, 1fr); } .tile { min-height: 0; overflow: hidden; }
+.tiles.c4 .tile b { font-size: 2.5cqw; } .tiles.c4 .tile span { font-size: 1.45cqw; } .tiles.c4 .tile { padding: 1.2cqw 1.4cqw; }
 .tile span { font-size: 1.6cqw; color: var(--screen-muted); }
 .tile.primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); } .tile.primary span { color: inherit; opacity: .85; }
 .tile:active, .key:active, .pickb:active, .person:active { transform: translateY(1px); }
@@ -2684,6 +2686,12 @@ const TILE_ICO = { out: "M5 12h14M13 6l6 6-6 6", guest: "M12 12a4 4 0 1 0 0-8 4 
   people: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M17 11a3 3 0 1 0 0-6M21 20a6 6 0 0 0-4-5.6", card: "M3 6h18v12H3zM3 10h18M7 15h4",
   gear: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1",
   info: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01" };
+// Lay the tiles out so they always fit on one screen: up to 6 in 3 columns, 7 or more in 4; the last tile fills any gap in its row.
+function tilesHtml(list) {
+  const t = list.filter(Boolean), n = t.length, cols = n <= 3 ? Math.max(n, 1) : n === 4 ? 2 : n <= 6 ? 3 : 4, left = n % cols;
+  if (left) t[n - 1] = t[n - 1].replace('<button class="tile', `<button style="grid-column: span ${cols - left + 1}" class="tile`);
+  return `<div class="tiles c${cols}" style="grid-template-columns: repeat(${cols}, minmax(0, 1fr))">${t.join("")}</div>`;
+}
 function tileHtml(act, title, sub, icon, tint = "", primary = false) {
   return `<button class="tile ${primary ? "primary" : ""}" data-act="${act}"><span class="ti ${tint}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${TILE_ICO[icon]}"/></svg></span>
     <span><b>${title}</b><span>${sub}</span></span></button>`;
@@ -2695,20 +2703,20 @@ function renderStaff(el) {
   const msg = T.msg ? `<div class="st-msg ${T.msg.tone}" role="status">${esc(T.msg.text)}</div>` : "";
   let body = "";
   if (T.capture) body = captureHtml();
-  else if (T.view === "menu" && T.tech) body = `<div class="tiles">
-      ${tileHtml("station", "Station settings", T.techOffline ? "Wi-Fi and sync (no connection right now)" : "Wi-Fi, server, sync, sounds, unpair", "gear", "n", true)}
-      ${T.techOffline ? "" : tileHtml("techInfo", "About this station", "Name, company, version, saved taps", "info", "n")}
-    </div>`;
-  else if (T.view === "menu") body = `<div class="tiles">
-      ${T.emp.master ? "" : tileHtml("checkout", `Check out ${esc(term().equipment.toLowerCase())}`, "Use your fob like a badge", "out", "g", true)}
-      ${sCan("visitors") ? tileHtml("guest", "Lend to a guest", "Flashlights, mirrors and more for visitors without a badge", "guest", "y") : ""}
-      ${sCan("equipment") ? tileHtml("addEq", `Add ${esc(term().equipment.toLowerCase())}`, "Name, then its tag or barcode", "plus") : ""}
-      ${sCan("people") ? tileHtml("addEmp", "Add employee", "Name, then their badge or its barcode", "person") : ""}
-      ${sCan("status") || sCan("equipment") ? tileHtml("item", `${esc(term().equipment)} status`, "Lost, out of service, new tag", "alert", "n") : ""}
-      ${sCan("people") || sCan("remove_people") ? tileHtml("people", "Employees", `${(T.data.roles || []).length ? "Roles, PINs, badges" : "Replace a lost badge"}${sCan("remove_people") ? ", deactivate" : ""}`, "people") : ""}
-      ${sCan("stations") && T.data.masters ? tileHtml("masters", "Master cards", `${T.data.masters.length} card${T.data.masters.length === 1 ? "" : "s"} · add a spare or turn off a lost one`, "card", "y") : ""}
-      ${tileHtml("station", "Station", admin ? "Wi-Fi, server, sync, sounds, reader arrow" : "Sync and connection", "gear", "n")}
-    </div>`;
+  else if (T.view === "menu" && T.tech) body = tilesHtml([
+      `${tileHtml("station", "Station settings", T.techOffline ? "Wi-Fi and sync (no connection right now)" : "Wi-Fi, server, sync, sounds, unpair", "gear", "n", true)}`,
+      `${T.techOffline ? "" : tileHtml("techInfo", "About this station", "Name, company, version, saved taps", "info", "n")}`,
+    ]);
+  else if (T.view === "menu") body = tilesHtml([
+      `${T.emp.master ? "" : tileHtml("checkout", `Check out ${esc(term().equipment.toLowerCase())}`, "Use your fob like a badge", "out", "g", true)}`,
+      `${sCan("visitors") ? tileHtml("guest", "Lend to a guest", "Flashlights, mirrors and more for visitors without a badge", "guest", "y") : ""}`,
+      `${sCan("equipment") ? tileHtml("addEq", `Add ${esc(term().equipment.toLowerCase())}`, "Name, then its tag or barcode", "plus") : ""}`,
+      `${sCan("people") ? tileHtml("addEmp", "Add employee", "Name, then their badge or its barcode", "person") : ""}`,
+      `${sCan("status") || sCan("equipment") ? tileHtml("item", `${esc(term().equipment)} status`, "Lost, out of service, new tag", "alert", "n") : ""}`,
+      `${sCan("people") || sCan("remove_people") ? tileHtml("people", "Employees", `${(T.data.roles || []).length ? "Roles, PINs, badges" : "Replace a lost badge"}${sCan("remove_people") ? ", deactivate" : ""}`, "people") : ""}`,
+      `${sCan("stations") && T.data.masters ? tileHtml("masters", "Master cards", `${T.data.masters.length} card${T.data.masters.length === 1 ? "" : "s"} · add a spare or turn off a lost one`, "card", "y") : ""}`,
+      `${tileHtml("station", "Station", admin ? "Wi-Fi, server, sync, sounds, reader arrow" : "Sync and connection", "gear", "n")}`,
+    ]);
   else if (["addEmp", "addEq", "setPin", "guest", "masterPin"].includes(T.view)) body = formHtml();
   else if (T.view === "item") body = itemHtml();
   else if (T.view === "lend") body = lendHtml();
