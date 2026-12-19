@@ -91,9 +91,9 @@ html.kiosk .screen { border-radius: 0; }
 /* Top bar: the company's logo straight on their color, large; no logo: their name as text. Time and date on the right. */
 .toplogo { height: 8.6cqw; max-width: 46cqw; display: flex; align-items: center; gap: 1.6cqw; flex: none; touch-action: none; min-width: 0; }
 .toplogo > img { height: 100%; width: auto; max-width: 100%; object-fit: contain; object-position: left center; display: block; }
-.toplogo.name { max-width: 60cqw; } .toplogo.name b { font-family: var(--display); font-weight: 800; font-size: 4.2cqw; line-height: 1.05; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toplogo.name { max-width: 60cqw; } .toplogo.name b { font-family: var(--display); font-weight: 800; font-size: 4.2cqw; line-height: 1.25; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .org { min-width: 0; flex: 1; }
-.org-name { font-family: var(--display); font-weight: 700; font-size: 2.9cqw; line-height: 1.1; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.org-name { font-family: var(--display); font-weight: 700; font-size: 2.9cqw; line-height: 1.25; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .org-sub { font-size: 1.7cqw; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .clock { text-align: right; font-variant-numeric: tabular-nums; }
 .clock b { display: block; font-family: var(--display); font-weight: 800; font-size: 5.4cqw; line-height: 1; letter-spacing: -.03em; }
@@ -377,7 +377,7 @@ html.kiosk .screen { border-radius: 0; }
 .staff { flex: 1; display: grid; grid-template-rows: auto 1fr; padding: 1.5cqw 2.4cqw 1.6cqw; gap: 1.2cqw; min-height: 0; }
 .st-head { display: flex; align-items: center; gap: 1.4cqw; min-width: 0; }
 .st-role { background: var(--brand-accent); color: #1a1a1a; font-weight: 700; font-size: 1.5cqw; letter-spacing: .08em; text-transform: uppercase; padding: .4cqw 1.1cqw; border-radius: 99px; flex: none; }
-.st-head h2 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 3.2cqw; line-height: 1; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-head h2 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 3.2cqw; line-height: 1.25; padding-bottom: .1em; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-body { min-height: 0; display: flex; flex-direction: column; gap: 1.2cqw; }
 .st-msg { border-radius: 1cqw; padding: .8cqw 1.4cqw; font-size: 1.9cqw; font-weight: 700; }
 .st-msg.bad { background: var(--bad-bg); color: var(--bad-ink); } .st-msg.ok { background: var(--ok-bg); color: var(--ok-ink); }
