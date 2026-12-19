@@ -45,7 +45,7 @@ const api_set = async (id) => { E(`api.updateCustomer('${id}', { logo_dark_url: 
   await type('[data-new="primary"]', "#225533");
   check(/#225533/i.test(doc.querySelector(".pv-top").getAttribute("style")), "preview takes the color");
   await type('[data-new="t_equipment"]', "Radio");
-  check(/Radio/.test(doc.querySelector(".pv-steps").textContent), "preview uses their word");
+  check(/Radio/i.test(doc.querySelector(".pv-body").textContent), "preview uses their word");
   await type('[data-new="owner_email"]', "nope"); await submit('[data-form="new"]');
   check(/admin email doesn't look right/.test(page()), "an admin email has to look right (it's optional)");
   await type('[data-new="slug"]', "demo"); await type('[data-new="owner_email"]', "Boss@CactusAir.example");
@@ -313,7 +313,7 @@ const api_set = async (id) => { E(`api.updateCustomer('${id}', { logo_dark_url: 
   check(/background:#ffffff/i.test(doc.querySelector(".pv-top").getAttribute("style")) && !doc.querySelector('[data-pair="accent"]'), "preview: white top bar with their logo; no accent color to pick");
   E(`Object.assign(custOf('${da}'), { primary: "#FBFAFF", logo_dark_url: "data:image/png;base64,BBB" })`); await go("customers"); await go("customer/" + da);
   check(doc.querySelector(".pv-top img")?.getAttribute("src") === "data:image/png;base64,AAA", "preview: a light main color keeps the normal logo even with a light one uploaded");
-  check(E("stContrast(stUi('#FFFFFF'), '#f7f8fa')") >= 3, "preview rings use a color that shows on the screen");
+  check(E("stContrast(stUi('#1F4E79'), ST_SCREEN)") >= 3 && E("stContrast(stUi('#FFFFFF'), ST_SCREEN)") >= 3, "preview arrow uses a color that shows on the dark screen");
   await go("fleet"); await click('[data-seg="fleet:all"]');
   check(/Newest: station-0\.1\.0 · 1 not on it yet/.test(page()), "Stations shows the newest station version and how many aren't on it");
   // Closing out a customer

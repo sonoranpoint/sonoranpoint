@@ -188,24 +188,23 @@ button.row:hover { background: var(--surface-2); }
 .feed time { color: var(--muted); font-size: 13px; }
 
 /* Station look preview (what their station will show) */
-.pv { border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: #f7f8fa; color: #121820; font-size: 13px; aspect-ratio: 5 / 3; display: flex; flex-direction: column; container-type: inline-size; }
+.pv { border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: #0e1622; color: #eef2f7; font-size: 13px; aspect-ratio: 5 / 3; display: flex; flex-direction: column; container-type: inline-size; }
 .pv-top { display: flex; align-items: center; gap: 2cqw; padding: 2cqw 2.6cqw; }
 .pv-top { min-height: 14cqw; }
 .pv-logo { height: 10cqw; max-width: 56cqw; display: flex; align-items: center; gap: 2cqw; flex: none; min-width: 0; }
 .pv-logo > img { height: 100%; width: auto; max-width: 100%; object-fit: contain; object-position: left center; display: block; }
 .pv-logo.name b { font-family: var(--head); font-weight: 800; font-size: 4cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pv-foot { border-top: 1px solid #dde2e8; padding: 1.2cqw 2.6cqw; font-size: 2.2cqw; color: #121820; display: flex; justify-content: space-between; align-items: center; }
-.pv-net { background: #e3f4ea; color: #1d7a45; font-weight: 700; font-size: 1.9cqw; border-radius: 99px; padding: .3cqw 1.4cqw; }
+.pv-foot { border-top: 1px solid #2a3a52; background: #0a111b; padding: 1.2cqw 2.6cqw; font-size: 2.2cqw; color: #eef2f7; display: flex; justify-content: space-between; align-items: center; }
+.pv-net { background: #133a2a; color: #6fe3a5; font-weight: 700; font-size: 1.9cqw; border-radius: 99px; padding: .3cqw 1.4cqw; }
 .pv-clock { text-align: right; } .pv-clock b { display: block; font-family: var(--head); font-weight: 800; font-size: 6cqw; line-height: 1; letter-spacing: -.03em; } .pv-clock small { display: block; font-size: 2.4cqw; font-weight: 700; opacity: .9; }
 .pv-ring { display: grid; place-items: center; } .pv-ring svg { width: 70%; height: auto; }
 .pv-top b { font-family: var(--head); font-weight: 700; font-size: 3.6cqw; line-height: 1.1; display: block; }
 .pv-top small { opacity: .85; font-size: 2.2cqw; }
-.pv-body { flex: 1; display: grid; grid-template-columns: 1fr 1.1fr; gap: 4cqw; align-items: center; padding: 4cqw 5cqw; }
-.pv-body h4 { margin: 0 0 1.4cqw; font-family: var(--head); font-weight: 800; font-size: 6.4cqw; line-height: 1.05; letter-spacing: -.03em; white-space: nowrap; }
-.pv-body p { margin: 0; color: #5b6573; font-size: 2.6cqw; line-height: 1.4; }
-.pv-steps { display: flex; gap: 1.2cqw; margin-top: 2.4cqw; flex-wrap: wrap; }
-.pv-steps span { background: #fff; border: 1px solid #dde2e8; border-radius: 99px; padding: .6cqw 1.6cqw .6cqw .6cqw; font-weight: 700; font-size: 2.1cqw; display: inline-flex; align-items: center; gap: 1cqw; }
-.pv-steps i { font-style: normal; width: 3.2cqw; height: 3.2cqw; border-radius: 50%; display: grid; place-items: center; font-size: 1.8cqw; }
+.pv-body { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 3cqw 10cqw 12cqw; }
+.pv-body h4 { margin: 0; font-family: var(--head); font-weight: 800; font-size: 8.4cqw; line-height: 1; letter-spacing: -.035em; white-space: nowrap; }
+.pv-body p { margin: 2cqw 0 0; color: #9aaabe; font-size: 2.6cqw; line-height: 1.4; }
+.pv-reader { position: absolute; left: 50%; bottom: 2.4cqw; transform: translateX(-50%); width: 7.4cqw; height: 7.4cqw; border-radius: 50%; border: .3cqw solid; display: grid; place-items: center; }
+.pv-reader svg { width: 4cqw; height: 4cqw; }
 .logo-row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
 .logo-prev { width: 200px; height: 84px; border: 1px solid var(--line); border-radius: 12px; background: #1f4e79; display: grid; place-items: center; padding: 8px; position: relative; overflow: hidden; }
 .logo-prev img { position: absolute; inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); object-fit: contain; }
@@ -1988,19 +1987,23 @@ function vPreview() {
         : `<button class="btn danger" data-act="pvAskPause">${ic("pause")}Pause account</button>`}
     </div></section></aside>`;
 }
-// Same rules as the station (station.html applyBrand): rings and buttons use the main color darkened until it shows
-// on the light screen; the top bar is white with their normal logo unless they have a light logo.
+// Same rules as the station (station.html applyBrand): the arrow and buttons use the main color lightened until it shows
+// on the dark screen; the top bar is white with their normal logo unless they have a light logo.
 const stLum = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
 const stContrast = (a, b) => { const [x, y] = [stLum(a), stLum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+const ST_SCREEN = "#0e1622";
 function stUi(h) { const base = hex(h) ? h : "#1F4E79"; let c = base;
-  for (let k = 0.92; stContrast(c, "#f7f8fa") < 3 && k > 0.1; k -= 0.06) c = "#" + [1, 3, 5].map((i) => Math.round(parseInt(base.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
+  for (let k = 0.08; stContrast(c, ST_SCREEN) < 3 && k < 0.95; k += 0.06) c = "#" + [1, 3, 5].map((i) => { const v = parseInt(base.slice(i, i + 2), 16); return Math.round(v + (255 - v) * k).toString(16).padStart(2, "0"); }).join("");
+  return c; }
+function stDarkBar(h) { let c = h;
+  for (let k = 0.92; stContrast(c, "#f7f8fa") < 3 && k > 0.1; k -= 0.06) c = "#" + [1, 3, 5].map((i) => Math.round(parseInt(h.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
   return c; }
 function stBar(c) { const main = hex(c.primary) ? c.primary : "#1F4E79", dark = stLum(main) <= 0.4;
   const ink = (x) => (stLum(x) > 0.4 ? "#121820" : "#ffffff"), edge = (x) => (stLum(x) > 0.85 ? "#dde2e8" : "transparent");
   if (c.logo_dark_url && dark) return { bar: main, ink: "#ffffff", edge: "transparent", logo: c.logo_dark_url };
   if (c.logo_url && !dark) return { bar: main, ink: ink(main), edge: edge(main), logo: c.logo_url };
   if (c.logo_url) return { bar: "#ffffff", ink: "#121820", edge: "#dde2e8", logo: c.logo_url };
-  if (c.logo_dark_url) return { bar: stUi(main), ink: "#ffffff", edge: "transparent", logo: c.logo_dark_url };
+  if (c.logo_dark_url) return { bar: stDarkBar(main), ink: "#ffffff", edge: "transparent", logo: c.logo_dark_url };
   return { bar: main, ink: ink(main), edge: edge(main), logo: null }; }
 function stationPreview(c, terms) {
   const t = { ...DEFAULT_TERMS, ...terms };
@@ -2008,9 +2011,8 @@ function stationPreview(c, terms) {
   const logo = b.logo ? `<span class="pv-logo"><img src="${esc(b.logo)}" alt=""></span>` : `<span class="pv-logo name"><b>${esc(c.name || "Company name")}</b></span>`;
   return `<div class="pv" aria-label="Preview of their station's start screen">
     <div class="pv-top" style="background:${esc(b.bar)};color:${b.ink};box-shadow:inset 0 -1px 0 ${b.edge}">${logo}<span style="flex:1"></span><span class="pv-clock"><b>8:03 AM</b><small>Mon, Oct 19</small></span></div>
-    <div class="pv-body"><div class="pv-ring" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="30" stroke="${esc(pri)}" stroke-opacity=".25" stroke-width="2"/><circle cx="32" cy="32" r="22" stroke="${esc(pri)}" stroke-opacity=".45" stroke-width="2"/><rect x="22" y="14" width="20" height="36" rx="3" fill="#fff" stroke="${esc(pri)}" stroke-width="2.5"/><circle cx="32" cy="28" r="4.5" fill="${esc(pri)}"/><rect x="26" y="37" width="12" height="2.5" rx="1.2" fill="#5b6573"/></svg></div>
-      <div><h4>Tap your badge</h4><p>Then tap what you're taking or bringing back.</p>
-        <div class="pv-steps">${["Badge", t.equipment, "Done"].map((w, i) => `<span><i style="background:${esc(pri)};color:${stLum(pri) > 0.4 ? "#121820" : "#fff"}">${i + 1}</i>${esc(w)}</span>`).join("")}</div></div></div>
+    <div class="pv-body"><h4>Tap your badge</h4><p>Then tap what you're taking or bringing back. Tap ${esc(t.equipment.toLowerCase())} on its own to see who has it.</p>
+      <span class="pv-reader" aria-hidden="true" style="border-color:${esc(pri)};color:${esc(pri)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M5 12l7 7 7-7"/></svg></span></div>
     <div class="pv-foot"><span><b>Equipment Room 01</b> · Terminal 3</span><span class="pv-net">Online</span></div></div>`;
 }
 

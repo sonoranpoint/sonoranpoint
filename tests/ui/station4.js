@@ -31,7 +31,7 @@ const tap = async (uid, ms = 500) => { E(`handleTag('${uid}')`); await sleep(ms)
   for (const c of "DEMO0001") await click(`[data-ck="${c}"]`, 5);
   await click('[data-w="activate"]', 600);
   check(/Tap the admin tag/.test(text()) && /Demo Air Services/.test(text()) && /is activated/.test(text()), "activated -> company branding shown, step 3: tap the admin tag");
-  check(E("getComputedStyle(document.documentElement).getPropertyValue('--brand').trim()") === "#1F4E79", "company colors applied right away");
+  check(E("contrast(getComputedStyle(document.documentElement).getPropertyValue('--brand').trim(), SCREEN)") >= 3 && E("getComputedStyle(document.documentElement).getPropertyValue('--bar').trim()") === "#1F4E79", "company colors applied right away (main color lightened to show on the dark screen)");
   check(/Skip, we already have an admin fob/.test(text()), "skip allowed because the company already has an admin fob");
   await tap("04BA00000001");
   check(/That's Alex Rivera's badge/.test(text()), "a regular badge is refused");
@@ -53,7 +53,7 @@ const tap = async (uid, ms = 500) => { E(`handleTag('${uid}')`); await sleep(ms)
   check(/Hi, Jamie/.test(text()), "the shipped admin tag works like a normal badge");
   doc.querySelector("#staffBtn").click(); await sleep(100);
   for (const d of "2580") await click(`[data-pin="${d}"]`, 5); await click('[data-pin="OK"]', 600);
-  check(/Wi-Fi, server, sync, unpair/.test(text()), "Admin menu: Station tile has Wi-Fi and server");
+  check(/Wi-Fi, server, sync, sounds, reader arrow/.test(text()), "Admin menu: Station tile has Wi-Fi and server");
   await click('[data-act="station"]', 150);
   check(/T3-Operations/.test(text()) && /Hosted \(default\)/.test(text()), "Station settings show the Wi-Fi network and the hosted server");
   await click('[data-act="changeWifi"]', 900);

@@ -1,0 +1,75 @@
+// Station 2.0: dark screen, centered waiting screen with the reader arrow, full-screen result after each tap, Admin menu icons.
+const { JSDOM } = require("jsdom");
+const fs = require("fs");
+const src = fs.readFileSync(process.argv[2], "utf8");
+const errors = [];
+const dom = new JSDOM("<!doctype html><html><body>" + src + "</body></html>", { runScripts: "dangerously", pretendToBeVisual: true, url: "https://example.test/",
+  beforeParse(w) { w.crypto.randomUUID ??= () => require("crypto").randomUUID(); } });
+dom.window.addEventListener("error", (e) => errors.push(e.message));
+const E = (s) => dom.window.eval(s), doc = dom.window.document, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const text = () => doc.querySelector("#screen").textContent.replace(/\s+/g, " ");
+const check = (c, m) => { console.log((c ? "pass  " : "FAIL  ") + m + (c ? "" : "\n      " + text().slice(0, 300))); if (!c) process.exitCode = 1; };
+const click = async (sel, ms = 60) => { const el = doc.querySelector("#screen " + sel); if (!el) throw new Error("no " + sel + " :: " + text().slice(0, 200)); el.click(); await sleep(ms); };
+const tap = async (uid, ms = 450) => { E(`handleTag('${uid}')`); await sleep(ms); };
+const pin = async (digits) => { for (const d of digits) await click(`[data-pin="${d}"]`, 5); await click(`[data-pin="OK"]`, 450); };
+const ALEX = "04BA00000001", PRIYA = "04BA0000000C";
+(async () => {
+  await sleep(300);
+  E("demoDevice.skip(); wizStart(); S.wiz.code='DEMO0001'"); await E("activate()"); await sleep(300); E("finishSetup()"); await sleep(300);
+  check(/^station-2\.0\.0/.test(E("VERSION")), "version is 2.0.0");
+  check(E("getComputedStyle(document.documentElement).getPropertyValue('--screen').trim()") === "#0e1622", "the screen is dark");
+
+  // Waiting screen
+  check(!!doc.querySelector("#screen .idle2 h2") && /Tap your badge/.test(text()) && !doc.querySelector("#screen .steps"), "waiting screen: just Tap your badge, centered, no step chips");
+  check(!!doc.querySelector("#screen .reader.at-below") && /Reader/.test(text()), "an arrow points at the reader, below the screen by default");
+
+  // A tap shows the full-screen result
+  const free = E("demo.db.equipment.filter(q => q.status === 'available' && !q.current_employee_id && q.nfc_uid && !q.problem).slice(0, 2).map(q => ({ uid: q.nfc_uid, id: q.id, name: q.name }))");
+  await tap(ALEX, 200);
+  check(!doc.querySelector("#flash"), "signing in doesn't flash");
+  await tap(free[0].uid, 500);
+  const fl = doc.querySelector("#flash");
+  check(fl && fl.classList.contains("ok") && /Checked out to you/.test(fl.textContent) && fl.textContent.includes(free[0].name), "checking out turns the screen green with the item's name");
+  check(/Tap the next item, or press Done/.test(fl.textContent), "and says what to do next");
+  check(text().includes(free[0].name) && !!doc.querySelector("#screen .results"), "the list underneath has it too");
+  await sleep(1900);
+  check(!doc.querySelector("#flash"), "it goes away on its own");
+  await tap(free[0].uid, 500);
+  check(doc.querySelector("#flash")?.classList.contains("ret") && /Returned/.test(doc.querySelector("#flash").textContent), "returning turns it blue");
+  // Something that can't go out: red, stays longer, a touch closes it
+  E(`demo.db.equipment.find(q => q.id === '${free[1].id}').status = 'maintenance'; demo.save()`);
+  E(`S.saved.cache.equipment.find(q => q.id === '${free[1].id}').status = 'maintenance'`);
+  await tap(free[1].uid, 500);
+  const bad = doc.querySelector("#flash");
+  check(bad?.classList.contains("bad") && /Can't check out/.test(bad.textContent) && /out of service/.test(bad.textContent), "an out-of-service item turns it red and says why");
+  check(/Touch the screen to go back/.test(bad.textContent), "red says how to close it");
+  await sleep(2000);
+  check(!!doc.querySelector("#flash"), "red stays up longer");
+  doc.querySelector("#flash").click(); await sleep(30);
+  check(!doc.querySelector("#flash"), "a touch closes it");
+  await tap(free[0].uid, 300);
+  check(!!doc.querySelector("#flash"), "(flash up again)");
+  await click("#doneBtn", 100);
+  check(!doc.querySelector("#flash") && !E("S.flash"), "Done clears it");
+  E("endSummary()"); await sleep(30);
+
+  // Admin menu: icons, and the reader arrow can be moved
+  await tap(PRIYA, 100); doc.querySelector("#staffBtn").click(); await sleep(100); await pin("1470");
+  const tiles = [...doc.querySelectorAll("#screen .tile")];
+  check(tiles.length >= 3 && tiles.every((t) => t.querySelector(".ti svg")), "every Admin menu tile has an icon");
+  E("S.staff.emp.perms = [...(S.staff.emp.perms || []), 'stations']"); E("S.staff.view = 'station'; renderMain()"); await sleep(20);
+  check(/Reader/.test(text()) && /Below the screen/.test(text()), "Station settings show where the reader arrow points");
+  await click('[data-act="readerNext"]', 30);
+  check(E("S.saved.readerAt") === "left" && /Left of the screen/.test(text()), "Move it: left");
+  await click('[data-act="readerNext"]', 30); await click('[data-act="readerNext"]', 30); await click('[data-act="readerNext"]', 30);
+  check(E("S.saved.readerAt") === "off" && /Hidden/.test(text()), "… right, above, then hidden");
+  E("exitStaff()"); await sleep(50);
+  check(!doc.querySelector("#screen .reader") && /Tap your badge/.test(text()), "hidden: no arrow on the waiting screen");
+  E("S.saved.readerAt = 'right'; renderMain()");
+  check(!!doc.querySelector("#screen .reader.at-right"), "right: the arrow sits on the right");
+  E("S.saved.readerAt = 'nonsense'; renderMain()");
+  check(!!doc.querySelector("#screen .reader.at-below"), "an unknown value falls back to below");
+
+  check(!errors.length, "no script errors " + errors.join("; "));
+  process.exit();
+})();

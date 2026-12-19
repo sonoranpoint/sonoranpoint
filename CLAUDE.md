@@ -46,6 +46,13 @@ See README.md for the full product description.
 - Screen saver (station): after `SAVER_MS` (10 min; `S.saverAfter` overrides in tests) on the waiting screen, `#saver` covers it with a
   dark screen: logo/name + time, moved every 30 s (`saverTick`, `renderSaver`). Any touch wakes it (`wake`); `handleTag` wakes and carries on.
 - `catLabel(category, name)` leaves out the category line on item screens when the name already starts with it (Battery / Battery 01).
+- Station 2.0 (VERSION station-2.0.0; mockups in the Design canvas "Station 2.0"): dark screen (`--screen` #0e1622, `SCREEN` in JS; text on tints
+  uses `--ok-ink`/`--ret-ink`/`--warn-ink`/`--bad-ink`). `uiColor` now LIGHTENS the main color to 3:1 on the dark screen; `darkBar` keeps the old
+  darkening for the top bar that carries only a light logo (console mirrors: `stUi`, `stDarkBar`, `ST_SCREEN`, preview `.pv-reader`).
+  Waiting screen `.idle2`: centered "Tap your badge" + an arrow at the reader (`readerAt()`, `S.saved.readerAt` below/left/right/above/off,
+  Admin menu › Station › Reader "Move it" = act `readerNext`). After each tap in a session `flash(res)` (from `replaceResult`) shows `#flash` over
+  the screen: ok green / ret blue / warn amber / bad red, `FLASH_MS` 1.8 s, bad 4 s, a touch closes it (`endFlash`; cleared on start/end of a visit).
+  Admin menu tiles via `tileHtml(act, title, sub, icon, tint, primary)` + `TILE_ICO`. Tests: station17.
 
 ## Contracts
 - A company's work is split into contracts (customer's own word: `terminology.contract`), a tree in `public.contracts`.

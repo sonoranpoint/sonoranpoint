@@ -18,18 +18,19 @@
   /* station hardware + screen (fixed look) */
   --bezel: #1c1f24;
   --bezel-edge: #30353d;
-  --screen: #f7f8fa;
-  --screen-ink: #121820;
-  --screen-muted: #5b6573;
-  --screen-line: #dde2e8;
-  --screen-card: #ffffff;
-  /* semantic */
-  --ok: #1d7a45;      --ok-bg: #e3f4ea;
-  --ret: #1f5f9e;     --ret-bg: #e2eef9;
-  --warn: #9a5b00;    --warn-bg: #fdf1dc;
-  --bad: #b3261e;     --bad-bg: #fbe6e4;
+  /* 2.0: a dark screen (easier on the eyes on a night shift, less glare on the ramp) */
+  --screen: #0e1622;
+  --screen-ink: #eef2f7;
+  --screen-muted: #9aaabe;
+  --screen-line: #2a3a52;
+  --screen-card: #162234;
+  /* semantic: strong color (fills, icons) / tinted background / text on the tint */
+  --ok: #1f9d5b;      --ok-bg: #133a2a;    --ok-ink: #6fe3a5;
+  --ret: #3b8eea;     --ret-bg: #13294a;   --ret-ink: #9cc9ff;
+  --warn: #e0a030;    --warn-bg: #3a2c10;  --warn-ink: #ffc766;
+  --bad: #e5484d;     --bad-bg: #3a1d24;   --bad-ink: #ff9e9e;
   /* brand (replaced from the company's settings at runtime) */
-  --brand: #1f4e79;       /* the company's main color, darkened if needed so it shows on the light screen */
+  --brand: #5a9ad6;       /* the company's main color, lightened if needed so it shows on the dark screen */
   --brand-ink: #ffffff;
   --brand-accent: #f2a900; /* manager/admin tag (fixed) */
   --bar: #1f4e79;         /* top bar: their main color with their light logo, or white with their normal logo */
@@ -98,11 +99,11 @@ html.kiosk .screen { border-radius: 0; }
 .clock b { display: block; font-family: var(--display); font-weight: 800; font-size: 5.4cqw; line-height: 1; letter-spacing: -.03em; }
 .clock span { display: block; font-size: 2.2cqw; font-weight: 700; opacity: .9; margin-top: .5cqw; }
 .net { font-size: 1.55cqw; font-weight: 700; padding: .5cqw 1.1cqw; border-radius: 99px; background: rgba(255,255,255,.18); white-space: nowrap; }
-.net.off { background: var(--bad-bg); color: var(--bad); }
+.net.off { background: var(--bad-bg); color: var(--bad-ink); }
 .statusbar { align-items: center; } .statusbar .right { display: flex; align-items: center; gap: 1.4cqw; }
-.statusbar .net { background: var(--ok-bg); color: var(--ok); font-size: 1.6cqw; display: inline-flex; align-items: center; gap: .7cqw; }
+.statusbar .net { background: var(--ok-bg); color: var(--ok-ink); font-size: 1.6cqw; display: inline-flex; align-items: center; gap: .7cqw; }
 .statusbar .net::before { content: ""; width: 1cqw; height: 1cqw; border-radius: 50%; background: currentColor; }
-.statusbar .net.off { background: var(--bad-bg); color: var(--bad); }
+.statusbar .net.off { background: var(--bad-bg); color: var(--bad-ink); }
 
 .main { flex: 1; min-height: 0; position: relative; display: flex; }
 
@@ -135,9 +136,9 @@ html.kiosk .screen { border-radius: 0; }
 .mine li small { grid-column: 1; font-size: 1.65cqw; color: var(--screen-muted); }
 .mine .empty { color: var(--screen-muted); font-size: 2cqw; }
 .chip { font-size: 1.45cqw; font-weight: 700; padding: .3cqw .9cqw; border-radius: 99px; white-space: nowrap; grid-row: 1 / span 2; grid-column: 2; letter-spacing: .03em; }
-.chip.over { background: var(--bad-bg); color: var(--bad); }
-.chip.ext { background: var(--warn-bg); color: var(--warn); }
-.chip.okc { background: var(--ok-bg); color: var(--ok); }
+.chip.over { background: var(--bad-bg); color: var(--bad-ink); }
+.chip.ext { background: var(--warn-bg); color: var(--warn-ink); }
+.chip.okc { background: var(--ok-bg); color: var(--ok-ink); }
 .feed { padding: 2.2cqw 2.4cqw 0; display: flex; flex-direction: column; gap: 1.2cqw; min-height: 0; }
 .prompt { font-family: var(--display); font-weight: 800; font-size: 3.4cqw; line-height: 1.1; margin: 0; letter-spacing: -.02em; }
 .tapcard { flex: 1; min-height: 0; border: .25cqw dashed var(--screen-line); border-radius: 2cqw; display: grid; place-items: center; align-content: center; gap: 1.2cqw; text-align: center; color: var(--screen-muted); margin-bottom: 2.2cqw; padding: 2cqw; }
@@ -208,15 +209,15 @@ html.kiosk .screen { border-radius: 0; }
 .ck-rows.dense { gap: .6cqw; } .ck-rows.dense .ck-row { padding: .8cqw 1.4cqw; grid-template-columns: minmax(0, 1fr) auto; align-items: center; } .ck-rows.dense .ckchip { padding: .6cqw 1.6cqw; font-size: 1.7cqw; }
 .summary.good { background: color-mix(in srgb, var(--ok) 30%, var(--screen)); } .summary.good .sum-col.reported li { border-left-color: var(--warn); }
 .summary.good .sum-check { width: 9cqw; height: 9cqw; font-size: 5cqw; }
-.sum-col.reported li span { color: var(--warn); }
+.sum-col.reported li span { color: var(--warn-ink); }
 /* Report a problem */
 .mine li.pick { cursor: pointer; border: .25cqw solid var(--brand); }
 .rgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2cqw; align-content: start; flex: 1; min-height: 0; margin-bottom: 2.2cqw; }
 .rbtn { border: .25cqw solid var(--screen-line); background: var(--screen); color: var(--screen-ink); border-radius: 1.4cqw; padding: 2cqw 1.6cqw; text-align: left; display: flex; flex-direction: column; gap: .4cqw; }
-.rbtn b { font-family: var(--display); font-size: 2.6cqw; } .rbtn small { font-size: 1.6cqw; color: var(--bad, #c0392b); font-weight: 700; }
+.rbtn b { font-family: var(--display); font-size: 2.6cqw; } .rbtn small { font-size: 1.6cqw; color: var(--bad-ink); font-weight: 700; }
 .rbtn.stop { border-color: color-mix(in srgb, var(--bad, #c0392b) 55%, var(--screen-line)); }
 .rgrid.dense .rbtn { padding: 1.2cqw 1.4cqw; } .rgrid.dense .rbtn b { font-size: 2.1cqw; }
-.lk-prob { margin: 1cqw 0 0; font-size: 2cqw; color: var(--warn, #b26a00); } .lk-prob.stop { color: var(--bad, #c0392b); }
+.lk-prob { margin: 1cqw 0 0; font-size: 2cqw; color: var(--warn-ink); } .lk-prob.stop { color: var(--bad-ink); }
 .feed.compact { gap: .8cqw; padding-top: 1.6cqw; } .feed.compact .prompt { font-size: 2.6cqw; } .feed.compact .prompt small { display: none; }
 .results.cols2 { display: grid; grid-template-columns: 1fr 1fr; align-content: start; }
 .results.cols3 { grid-template-columns: 1fr 1fr 1fr; } .results.cols3 .rrow .det { display: none; }
@@ -246,7 +247,7 @@ html.kiosk .screen { border-radius: 0; }
 .sum-col li { background: var(--screen-card); border: 1px solid var(--screen-line); border-left: .7cqw solid var(--ok); border-radius: .8cqw; padding: .7cqw 1.2cqw; display: flex; flex-direction: column; }
 .sum-col.ins li { border-left-color: var(--ret); } .sum-col.refused li { border-left-color: var(--bad); }
 .sum-col li b { font-family: var(--display); font-size: 2.5cqw; font-weight: 600; line-height: 1.1; }
-.sum-col li span { font-size: 1.7cqw; color: var(--screen-muted); } .sum-col li span.hl { color: var(--warn); font-weight: 700; }
+.sum-col li span { font-size: 1.7cqw; color: var(--screen-muted); } .sum-col li span.hl { color: var(--warn-ink); font-weight: 700; }
 .sum-foot { display: flex; align-items: center; gap: 2cqw; }
 .sum-foot span { font-size: 2cqw; font-weight: 700; flex: none; }
 .sum-foot .timer { flex: 1; }
@@ -263,10 +264,10 @@ html.kiosk .screen { border-radius: 0; }
 .lk-cat { font-size: 1.8cqw; letter-spacing: .08em; text-transform: uppercase; color: var(--screen-muted); font-weight: 700; }
 .lk-name { font-family: var(--display); font-weight: 700; font-size: 7cqw; line-height: .95; margin: .4cqw 0 1.4cqw; }
 .pill { display: inline-block; font-weight: 700; font-size: 2.1cqw; letter-spacing: .06em; padding: .6cqw 1.6cqw; border-radius: 99px; }
-.pill.in { background: var(--ok-bg); color: var(--ok); } .pill.out { background: var(--ret-bg); color: var(--ret); } .pill.late { background: var(--bad-bg); color: var(--bad); }
-.pill.lost { background: var(--bad-bg); color: var(--bad); } .pill.maint { background: var(--screen-line); color: var(--screen-ink); }
+.pill.in { background: var(--ok-bg); color: var(--ok-ink); } .pill.out { background: var(--ret-bg); color: var(--ret-ink); } .pill.late { background: var(--bad-bg); color: var(--bad-ink); }
+.pill.lost { background: var(--bad-bg); color: var(--bad-ink); } .pill.maint { background: var(--screen-line); color: var(--screen-ink); }
 .lk-who { margin: 1.6cqw 0 0; font-size: 2.6cqw; } .lk-who b { font-weight: 700; }
-.lk-meta { margin: .6cqw 0 0; font-size: 2cqw; color: var(--screen-muted); } .lk-meta .late { color: var(--bad); font-weight: 700; }
+.lk-meta { margin: .6cqw 0 0; font-size: 2cqw; color: var(--screen-muted); } .lk-meta .late { color: var(--bad-ink); font-weight: 700; }
 .lk-next { background: var(--screen-card); border: 1px solid var(--screen-line); border-radius: 1.6cqw; padding: 2.4cqw; display: flex; flex-direction: column; gap: 1.4cqw; align-items: flex-start; }
 .lk-next .badge-ico { width: 8cqw; }
 .lk-next b { font-family: var(--display); font-size: 3.8cqw; line-height: 1; }
@@ -334,7 +335,7 @@ html.kiosk .screen { border-radius: 0; }
 .tour h2 { font-family: var(--display); font-weight: 700; font-size: 4.6cqw; line-height: 1; margin: 0 0 1cqw; }
 .tour p { margin: 0 0 1cqw; font-size: 2.1cqw; color: var(--screen-muted); }
 .dotsrow { display: flex; gap: .8cqw; margin: 1cqw 0 1.4cqw; } .dotsrow i { width: 1.4cqw; height: 1.4cqw; border-radius: 50%; background: var(--screen-line); } .dotsrow i.f { background: var(--brand); }
-.hint { background: var(--warn-bg); color: var(--warn); border-radius: 1cqw; padding: .9cqw 1.3cqw; font-size: 1.8cqw; font-weight: 700; margin-top: .8cqw; }
+.hint { background: var(--warn-bg); color: var(--warn-ink); border-radius: 1cqw; padding: .9cqw 1.3cqw; font-size: 1.8cqw; font-weight: 700; margin-top: .8cqw; }
 .sheet.help ul { margin: 0; padding-left: 2.4cqw; display: flex; flex-direction: column; gap: .6cqw; font-size: 1.9cqw; }
 .sheet.help .sup { font-size: 1.8cqw; color: var(--screen-muted); margin: 0; }
 
@@ -351,7 +352,7 @@ html.kiosk .screen { border-radius: 0; }
 .seg input { accent-color: var(--brand); width: 2cqw; height: 2cqw; }
 .go { background: var(--brand); color: var(--brand-ink); border: 0; border-radius: 1cqw; font-family: var(--display); font-weight: 700; font-size: 3cqw; padding: 1.1cqw; }
 .go[disabled] { opacity: .55; cursor: wait; }
-.err { color: var(--bad); font-size: 1.8cqw; font-weight: 700; min-height: 2.4cqw; }
+.err { color: var(--bad-ink); font-size: 1.8cqw; font-weight: 700; min-height: 2.4cqw; }
 .hint { font-size: 1.6cqw; color: var(--screen-muted); }
 
 /* toast + overlay on the screen */
@@ -360,7 +361,7 @@ html.kiosk .screen { border-radius: 0; }
 .toast span { font-size: 1.9cqw; }
 .toast.bad { background: var(--bad); color: #fff; } .toast.warn { background: #3a2a07; color: #fff4dc; } .toast.ok { background: var(--ok); color: #fff; }
 .statusbar { display: flex; justify-content: space-between; gap: 2cqw; font-size: 1.5cqw; color: var(--screen-muted); padding: .7cqw 2cqw; border-top: 1px solid var(--screen-line); background: var(--screen); }
-.statusbar .q { color: var(--warn); font-weight: 700; }
+.statusbar .q { color: var(--warn-ink); font-weight: 700; }
 .statusbar .where { font-size: 1.8cqw; color: var(--screen-ink); } .statusbar .where b { font-weight: 700; }
 .overlay { position: absolute; inset: 0; background: rgba(12,16,22,.55); display: grid; place-items: center; z-index: 5; }
 .sheet { background: var(--screen-card); color: var(--screen-ink); width: 70%; border-radius: 1.6cqw; padding: 2.6cqw; display: flex; flex-direction: column; gap: 1.4cqw; }
@@ -369,7 +370,7 @@ html.kiosk .screen { border-radius: 0; }
 .sheet dt { color: var(--screen-muted); } .sheet dd { margin: 0; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
 .sheet .row { display: flex; gap: 1cqw; flex-wrap: wrap; }
 .sbtn { border: 2px solid var(--screen-line); background: var(--screen); color: var(--screen-ink); border-radius: 1cqw; padding: .9cqw 1.8cqw; font-size: 1.9cqw; font-weight: 700; }
-.sbtn.danger { border-color: var(--bad); color: var(--bad); }
+.sbtn.danger { border-color: var(--bad); color: var(--bad-ink); }
 .sbtn.primary { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
 
 /* ---------- Staff mode (manager / admin fobs) ---------- */
@@ -379,7 +380,7 @@ html.kiosk .screen { border-radius: 0; }
 .st-head h2 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 3.2cqw; line-height: 1; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-body { min-height: 0; display: flex; flex-direction: column; gap: 1.2cqw; }
 .st-msg { border-radius: 1cqw; padding: .8cqw 1.4cqw; font-size: 1.9cqw; font-weight: 700; }
-.st-msg.bad { background: var(--bad-bg); color: var(--bad); } .st-msg.ok { background: var(--ok-bg); color: var(--ok); }
+.st-msg.bad { background: var(--bad-bg); color: var(--bad-ink); } .st-msg.ok { background: var(--ok-bg); color: var(--ok-ink); }
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 1fr; gap: 1.2cqw; flex: 1; min-height: 0; }
 .tile { background: var(--screen-card); border: 2px solid var(--screen-line); border-radius: 1.3cqw; padding: 1.4cqw 1.6cqw; text-align: left; display: flex; flex-direction: column; justify-content: flex-end; gap: .4cqw; color: var(--screen-ink); }
 .tile b { font-family: var(--display); font-size: 3cqw; font-weight: 700; line-height: 1; }
@@ -447,6 +448,70 @@ html.kiosk .screen { border-radius: 0; }
 .dots i { width: 2.6cqw; height: 2.6cqw; border-radius: 50%; border: .35cqw solid var(--brand); }
 .dots i.f { background: var(--brand); }
 
+/* ---------- 2.0 ---------- */
+.result.warn .ico, .rrow.warn .dot, .ckchip.on { color: #1a1300; }
+.toast.warn { background: var(--warn); color: #1a1300; }
+.topbar { min-height: 10cqw; }
+.statusbar { background: #0a111b; }
+/* Waiting screen: centered, with an arrow at the reader (Admin menu › Station › Reader arrow) */
+.idle2 { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2cqw 14cqw 12cqw; }
+.idle2.at-left, .idle2.at-right, .idle2.at-off { padding-bottom: 2cqw; } .idle2.at-above { padding: 12cqw 14cqw 2cqw; }
+.idle2 h2 { font-family: var(--display); font-weight: 800; font-size: 8.4cqw; line-height: 1; letter-spacing: -.035em; margin: 0; white-space: nowrap; }
+.idle2 p { margin: 2cqw 0 0; font-size: 2.3cqw; line-height: 1.4; color: var(--screen-muted); max-width: 52ch; }
+.reader { position: absolute; display: flex; flex-direction: column; align-items: center; gap: .8cqw; color: var(--screen-muted); font-size: 1.6cqw; font-weight: 700; }
+.reader.at-below { left: 50%; bottom: 2cqw; transform: translateX(-50%); flex-direction: column-reverse; }
+.reader.at-above { left: 50%; top: 2cqw; transform: translateX(-50%); }
+.reader.at-left { left: 3cqw; top: 50%; transform: translateY(-50%); } .reader.at-right { right: 3cqw; top: 50%; transform: translateY(-50%); }
+.reader .rd { position: relative; width: 7.4cqw; height: 7.4cqw; border-radius: 50%; border: .3cqw solid var(--brand); display: grid; place-items: center; color: var(--brand); }
+.reader .rd svg { width: 4cqw; height: 4cqw; animation: nudge 1.6s ease-in-out infinite; }
+.reader .rd::after { content: ""; position: absolute; inset: -.3cqw; border-radius: 50%; border: .3cqw solid var(--brand); animation: ring2 2.2s ease-out infinite; }
+.reader.at-above .rd svg { rotate: 180deg; } .reader.at-left .rd svg { rotate: 90deg; } .reader.at-right .rd svg { rotate: -90deg; }
+@keyframes nudge { 50% { transform: translateY(.8cqw); } }
+@keyframes ring2 { from { transform: scale(.7); opacity: .6; } to { transform: scale(1.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .reader .rd svg, .reader .rd::after { animation: none; } .reader .rd::after { opacity: 0; } }
+/* After each tap: the whole screen says what happened, big enough to read from across the room */
+.flash { position: absolute; inset: 0; z-index: 6; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 5cqw; padding: 4cqw 7cqw; color: #fff; animation: pop .18s ease-out; }
+.flash.ok { background: #0f5a36; } .flash.ret { background: #12345e; } .flash.warn { background: #5a4410; } .flash.bad { background: #5c1620; }
+.flash .fl-ico { width: 22cqw; height: 22cqw; border-radius: 50%; display: grid; place-items: center; box-shadow: 0 0 0 2cqw rgba(255,255,255,.12); }
+.flash.ok .fl-ico { background: #3ddc84; color: #0b3a22; } .flash.ret .fl-ico { background: #5aa9ff; color: #0b2340; }
+.flash.warn .fl-ico { background: #ffb547; color: #3a2600; } .flash.bad .fl-ico { background: #ff6b6b; color: #4a0f18; }
+.flash .fl-ico svg { width: 12cqw; height: 12cqw; }
+.flash .fl-k { margin: 0; font-size: 2.6cqw; font-weight: 700; opacity: .9; }
+.flash h2 { margin: .6cqw 0 0; font-family: var(--display); font-weight: 800; font-size: 8cqw; line-height: 1; letter-spacing: -.03em; overflow-wrap: anywhere; }
+.flash .fl-l { margin: 1.6cqw 0 0; font-size: 2.6cqw; line-height: 1.35; max-width: 46ch; }
+.flash .fl-l.note { font-weight: 700; }
+.flash .fl-h { margin: 3cqw 0 0; font-size: 1.9cqw; opacity: .8; }
+@media (prefers-reduced-motion: reduce) { .flash { animation: none; } }
+/* Bigger, calmer session and summary */
+.hello { font-size: 5.4cqw; }
+.done { font-weight: 800; font-size: 3cqw; padding: 1.6cqw 5cqw; border-radius: 1.4cqw; background: var(--ok); color: #fff; }
+.sessbar { padding: 1.4cqw 2.4cqw; background: var(--screen); }
+.sessbar .sbtn { font-size: 2cqw; padding: 1.5cqw 2.4cqw; border-radius: 1.4cqw; }
+.timer { height: 1.1cqw; }
+.tapcard { border-color: #355078; }
+.sum-head h2 { font-size: 6.4cqw; font-weight: 800; letter-spacing: -.03em; }
+.sum-col li { background: var(--screen-card); border-color: var(--screen-line); }
+.summary.good { background: var(--screen); } .summary.good .sum-check { background: var(--ok); }
+/* Who has it */
+.lk-name { font-weight: 800; font-size: 8.4cqw; letter-spacing: -.03em; }
+.pill { font-size: 2.2cqw; padding: .8cqw 2cqw; }
+.pill.in { background: var(--ok); color: #fff; } .pill.out { background: var(--ret); color: #fff; } .pill.late { background: var(--bad); color: #fff; } .pill.maint { background: #5b6a80; color: #fff; }
+.lk-who { font-size: 3cqw; }
+/* Admin menu: tiles with icons */
+.tile { justify-content: space-between; gap: 1cqw; border-radius: 1.6cqw; border-color: transparent; }
+.tile .ti { width: 4.6cqw; height: 4.6cqw; border-radius: 1.2cqw; display: grid; place-items: center; background: #23395a; color: var(--screen-ink); flex: none; }
+.tile .ti svg { width: 2.6cqw; height: 2.6cqw; }
+.tile .ti.g { background: #1e5c3e; } .tile .ti.y { background: #5a4410; } .tile .ti.n { background: #3a4252; }
+.tile.primary { background: #1e5c3e; color: #fff; } .tile.primary span { opacity: 1; color: #d6f5e3; } .tile.primary b { color: #fff; }
+.tile.primary .ti { background: rgba(255,255,255,.16); color: #fff; }
+.tile > span:last-child { display: flex; flex-direction: column; gap: .3cqw; } .tile b { color: var(--screen-ink); }
+.setrows { gap: .5cqw; min-height: 0; overflow-y: auto; scrollbar-width: none; } .setrow { padding: .35cqw 1.4cqw; } .setrow .sbtn { padding: .55cqw 1.4cqw; font-size: 1.7cqw; }
+/* PIN pad */
+.kb.num { gap: 1cqw; } .kb.num .key { height: 8.6cqw; font-size: 3.6cqw; border-radius: 1.4cqw; border: 0; background: #1a2738; font-family: var(--display); font-weight: 800; }
+.kb.num .key.go2 { background: var(--ok); color: #fff; }
+.pinscreen h2 { font-size: 5.6cqw; font-weight: 800; }
+.dots i { width: 3cqw; height: 3cqw; border-color: var(--screen-ink); } .dots i.f { background: var(--screen-ink); }
+
 /* ---------- Test bench panel ---------- */
 .panel { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
@@ -458,8 +523,8 @@ html.kiosk .screen { border-radius: 0; }
 .tag:active { transform: translateY(1px); }
 .tag b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tag small { font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tag .who { font-family: var(--body); color: var(--warn); font-weight: 700; }
-.tag .who.lost { color: var(--bad); }
+.tag .who { font-family: var(--body); color: var(--warn-ink); font-weight: 700; }
+.tag .who.lost { color: var(--bad-ink); }
 .tag.unknown { border: 1px dashed var(--muted); background: transparent; }
 .cat { font-size: 12px; color: var(--muted); font-weight: 700; margin-top: 4px; }
 .ctrl { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -476,11 +541,11 @@ select, .field { background: var(--chip); border: 1px solid var(--line); border-
 .field { width: 100%; font-family: var(--mono); font-size: 13px; }
 .btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .pbtn { background: var(--chip); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 700; }
-.pbtn.danger { color: var(--bad); }
+.pbtn.danger { color: var(--bad-ink); }
 .log { font-family: var(--mono); font-size: 11.5px; max-height: 190px; overflow: auto; display: flex; flex-direction: column; gap: 3px; }
 .log div { display: grid; grid-template-columns: 58px 1fr auto; gap: 8px; min-width: 0; }
 .log span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.log .e { color: var(--bad); } .log .k { color: var(--ok); }
+.log .e { color: var(--bad-ink); } .log .k { color: var(--ok-ink); }
 .code { font-family: var(--mono); font-weight: 600; background: var(--chip); padding: 1px 6px; border-radius: 5px; }
 .confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
 </style>
@@ -586,7 +651,7 @@ select, .field { background: var(--chip); border: 1px solid var(--line); border-
 
 <script>
 "use strict";
-const VERSION = "station-0.2.0";   // the build adds "+<hash>"; bump this for notable releases
+const VERSION = "station-2.0.0";   // the build adds "+<hash>"; bump this for notable releases
 /* Shown on the setup screens. Replace with your real support details before shipping. */
 const SUPPORT = { name: "Station support", email: "support@sonoranpoint.com" };
 
@@ -1303,8 +1368,15 @@ const lum = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 25
 const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
 const shade = (hex, k) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
 const inkOn = (hex) => (lum(hex) > 0.4 ? "#111111" : "#ffffff");
-function uiColor(hex) {   // their color, made dark enough to see on the light screen (3:1 against it)
-  let c = /^#[0-9a-f]{6}$/i.test(hex || "") ? hex : "#1F4E79";
+const SCREEN = "#0e1622";   // the 2.0 dark screen
+const tint = (hex, k) => "#" + [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16); return Math.round(v + (255 - v) * k).toString(16).padStart(2, "0"); }).join("");
+function uiColor(hex) {   // their color, made light enough to see on the dark screen (3:1 against it)
+  const base = /^#[0-9a-f]{6}$/i.test(hex || "") ? hex : "#1F4E79"; let c = base;
+  for (let k = 0.08; contrast(c, SCREEN) < 3 && k < 0.95; k += 0.06) c = tint(base, k);
+  return c;
+}
+function darkBar(hex) {   // a light color made dark enough to carry a light logo
+  let c = hex;
   for (let k = 0.92; contrast(c, "#f7f8fa") < 3 && k > 0.1; k -= 0.06) c = shade(hex, k);
   return c;
 }
@@ -1315,7 +1387,7 @@ function barStyle(o) {
   if (o?.logo_dark_url && dark) return { bar: main, ink: "#ffffff", edge: "transparent", logo: o.logo_dark_url };       // light logo on their dark color
   if (o?.logo_url && !dark) return { bar: main, ink: inkOn(main), edge: edge(main), logo: o.logo_url };                  // normal logo on their light color
   if (o?.logo_url) return { bar: "#ffffff", ink: "#121820", edge: "#dde2e8", logo: o.logo_url };                          // normal logo, dark color: white bar
-  if (o?.logo_dark_url) { const d = uiColor(main); return { bar: d, ink: "#ffffff", edge: "transparent", logo: o.logo_dark_url }; }  // only a light logo, light color: darken the bar
+  if (o?.logo_dark_url) { const d = darkBar(main); return { bar: d, ink: "#ffffff", edge: "transparent", logo: o.logo_dark_url }; }  // only a light logo, light color: darken the bar
   return { bar: main, ink: inkOn(main), edge: edge(main), logo: null };                                                   // no logo: their color and name
 }
 function applyBrand() {
@@ -1390,12 +1462,12 @@ function renderMain() {
         <p class="sup" style="font-size:1.8cqw;margin-top:1.4cqw">It starts working again on its own when the account is back on. ${esc(SUPPORT.name)}: ${esc(SUPPORT.email)}</p></div>
     </div>`; return;
   }
+  const at = readerAt();
   el.innerHTML = `
-    <div class="idle">
-      <div class="rings" aria-hidden="true"><span></span><span></span><span></span>${BADGE_SVG}</div>
-      <div><h2>Tap your badge</h2>
-        <p>Then tap what you're taking or bringing back. Tap ${esc(term().equipment.toLowerCase())} on its own to see who has it.</p>
-        <div class="steps"><span><b>1</b>Badge</span><span><b>2</b>${esc(term().equipment)}</span><span><b>3</b>Done</span></div></div>
+    <div class="idle2 at-${at}">
+      <h2>Tap your badge</h2>
+      <p>Then tap what you're taking or bringing back. Tap ${esc(term().equipment.toLowerCase())} on its own to see who has it.</p>
+      ${at === "off" ? "" : `<div class="reader at-${at}" aria-hidden="true"><span class="rd">${ARROW_SVG}</span><span>Reader</span></div>`}
     </div>`;
 }
 // The company's logo; Sonoran Point's when they have none (or it won't load).
@@ -1419,6 +1491,11 @@ function logoImg(o) {
   return `<img src="${esc(src)}" alt="${esc(o.name || "")}" onerror="this.onerror=null;this.src='${SP_LOGO}';this.alt='Sonoran Point'">`;
 }
 const TAP_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8.32a7.43 7.43 0 0 1 0 7.36"/><path d="M9.46 6.21a11.76 11.76 0 0 1 0 11.58"/><path d="M12.91 4.1a15.91 15.91 0 0 1 .01 15.8"/><path d="M16.37 2a20.16 20.16 0 0 1 0 20"/></svg>`;
+// Where the reader sits on this unit, so the waiting screen can point at it (Admin menu › Station › Reader arrow).
+const READER_AT = ["below", "left", "right", "above", "off"];
+const READER_NAME = { below: "Below the screen", left: "Left of the screen", right: "Right of the screen", above: "Above the screen", off: "Hidden" };
+const readerAt = () => (READER_AT.includes(S.saved.readerAt) ? S.saved.readerAt : "below");
+const ARROW_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M5 12l7 7 7-7"/></svg>`;
 const BADGE_SVG = `<svg class="badge-ico" viewBox="0 0 64 64" fill="none" aria-hidden="true">
   <rect x="14" y="6" width="36" height="52" rx="5" fill="var(--screen-card)" stroke="var(--brand)" stroke-width="3"/>
   <rect x="25" y="12" width="14" height="3" rx="1.5" fill="var(--brand)"/>
@@ -1902,9 +1979,11 @@ function resultHtml(r) {
 function renderLayer() {
   const el = $("#layer"); if (!el) return;
   let html = "";
+  if (S.flash && S.screen === "session") html += flashHtml(S.flash);
   if (S.toast) html += `<div class="toast ${S.toast.tone}" role="status"><b>${esc(S.toast.title)}</b>${S.toast.text ? `<span>${esc(S.toast.text)}</span>` : ""}</div>`;
   if (S.overlay) html += overlayHtml();
   el.innerHTML = html;
+  $("#flash")?.addEventListener("click", endFlash);
   if (S.overlay) bindOverlay();
 }
 function overlayHtml() {
@@ -2095,12 +2174,14 @@ async function lookupItem(uid) {
   S.screen = "lookup"; beep(info.equipment.status === "lost" ? "bad" : "ok"); render();
 }
 function startSession(emp) {
+  endFlash();
   if (S.session && S.session.emp.id === emp.id) { S.session.last = Date.now(); if (S.screen !== "session") { S.screen = "session"; render(); } return; }
   S.session = { emp, results: [], last: Date.now() };
   S.screen = "session"; S.toast = null; beep("ok"); render();
 }
 const SUMMARY_MS = 9000;
 function endSession() {
+  endFlash();
   const s = S.session; S.session = null;
   // One line per item: what finally happened to it this visit.
   const final = new Map(), refused = new Map();
@@ -2303,7 +2384,27 @@ function replaceResult(old, res) {
   if (!S.session) return; const i = S.session.results.indexOf(old);
   if (old.uid && !res.uid) res.uid = old.uid;
   if (i >= 0) S.session.results[i] = res; else addResult(res);
-  S.session.last = Date.now(); renderMain();
+  S.session.last = Date.now(); renderMain(); flash(res);
+}
+/* 2.0: after each tap the whole screen turns green (out), blue (back), amber (look at this) or red (didn't happen) for a moment.
+   Red stays longer; a touch anywhere closes it early. The list underneath has the same result. */
+const FLASH_MS = 1800, FLASH_BAD_MS = 4000;
+const FLASH_ICO = { ok: `<path d="M5 12.5l4.5 4.5L19 7.5"/>`, ret: `<path d="M19 12H5M11 6l-6 6 6 6"/>`, warn: `<path d="M12 7v6M12 17v.5"/>`, bad: `<path d="M7 7l10 10M17 7L7 17"/>` };
+let flashTimer;
+function flash(res) {
+  if (!FLASH_ICO[res.tone] || S.flashOff) return;
+  S.flash = res; renderLayer();
+  clearTimeout(flashTimer); flashTimer = setTimeout(endFlash, res.tone === "bad" ? FLASH_BAD_MS : FLASH_MS);
+}
+function endFlash() { clearTimeout(flashTimer); if (S.flash) { S.flash = null; renderLayer(); } }
+function flashHtml(r) {
+  const kick = r.kind === "out" && r.tone !== "bad" ? "Checked out to you" : r.title;
+  const lines = (r.lines || []).slice(0, 3);
+  return `<div class="flash ${r.tone}" id="flash" role="status">
+    <div class="fl-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${FLASH_ICO[r.tone]}</svg></div>
+    <div><p class="fl-k">${esc(kick)}</p>${r.item ? `<h2>${esc(r.item)}</h2>` : ""}
+      ${lines.map((l) => `<p class="fl-l ${l.note ? "note" : ""}">${esc(l.text)}</p>`).join("")}
+      <p class="fl-h">${r.tone === "bad" ? "Touch the screen to go back." : "Tap the next item, or press Done."}</p></div></div>`;
 }
 
 /* ================= Staff mode: manager and admin fobs ================= */
@@ -2577,6 +2678,16 @@ async function staffPrimary() {
 }
 
 /* ----- Screens ----- */
+const TILE_ICO = { out: "M5 12h14M13 6l6 6-6 6", guest: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0", plus: "M12 5v14M5 12h14",
+  person: "M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20a7 7 0 0 1 14 0M19 8v6M16 11h6",
+  alert: "M12 9v4M12 17h.01M10.3 3.9L2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
+  people: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M17 11a3 3 0 1 0 0-6M21 20a6 6 0 0 0-4-5.6", card: "M3 6h18v12H3zM3 10h18M7 15h4",
+  gear: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1",
+  info: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01" };
+function tileHtml(act, title, sub, icon, tint = "", primary = false) {
+  return `<button class="tile ${primary ? "primary" : ""}" data-act="${act}"><span class="ti ${tint}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${TILE_ICO[icon]}"/></svg></span>
+    <span><b>${title}</b><span>${sub}</span></span></button>`;
+}
 function renderStaff(el) {
   const T = S.staff; const admin = sCan("stations");
   const head = `<div class="st-head"><span class="st-role">${esc(roleText(T.emp))}</span><h2>${esc(T.emp.name)}</h2>
@@ -2585,18 +2696,18 @@ function renderStaff(el) {
   let body = "";
   if (T.capture) body = captureHtml();
   else if (T.view === "menu" && T.tech) body = `<div class="tiles">
-      <button class="tile primary" data-act="station"><b>Station settings</b><span>${T.techOffline ? "Wi-Fi and sync (no connection right now)" : "Wi-Fi, server, sync, sounds, unpair"}</span></button>
-      ${T.techOffline ? "" : `<button class="tile" data-act="techInfo"><b>About this station</b><span>Name, company, version, saved taps</span></button>`}
+      ${tileHtml("station", "Station settings", T.techOffline ? "Wi-Fi and sync (no connection right now)" : "Wi-Fi, server, sync, sounds, unpair", "gear", "n", true)}
+      ${T.techOffline ? "" : tileHtml("techInfo", "About this station", "Name, company, version, saved taps", "info", "n")}
     </div>`;
   else if (T.view === "menu") body = `<div class="tiles">
-      ${sCan("people") ? `<button class="tile" data-act="addEmp"><b>Add employee</b><span>Name, then their badge or its barcode</span></button>` : ""}
-      ${sCan("equipment") ? `<button class="tile" data-act="addEq"><b>Add ${esc(term().equipment.toLowerCase())}</b><span>Name, then its tag or barcode</span></button>` : ""}
-      ${sCan("status") || sCan("equipment") ? `<button class="tile" data-act="item"><b>${esc(term().equipment)} status</b><span>Lost, out of service, new tag</span></button>` : ""}
-      ${sCan("people") || sCan("remove_people") ? `<button class="tile" data-act="people"><b>Employees</b><span>${(T.data.roles || []).length ? "Roles, PINs, badges" : "Replace a lost badge"}${sCan("remove_people") ? ", deactivate" : ""}</span></button>` : ""}
-      ${sCan("visitors") ? `<button class="tile" data-act="guest"><b>Lend to a guest</b><span>Flashlights, mirrors and more for visitors without a badge</span></button>` : ""}
-      ${sCan("stations") && T.data.masters ? `<button class="tile" data-act="masters"><b>Master cards</b><span>${T.data.masters.length} card${T.data.masters.length === 1 ? "" : "s"} · add a spare or turn off a lost one</span></button>` : ""}
-      <button class="tile" data-act="station"><b>Station</b><span>${admin ? "Wi-Fi, server, sync, unpair" : "Sync and connection"}</span></button>
-      ${T.emp.master ? "" : `<button class="tile primary" data-act="checkout"><b>Check out ${esc(term().equipment.toLowerCase())}</b><span>Use your fob like a badge</span></button>`}
+      ${T.emp.master ? "" : tileHtml("checkout", `Check out ${esc(term().equipment.toLowerCase())}`, "Use your fob like a badge", "out", "g", true)}
+      ${sCan("visitors") ? tileHtml("guest", "Lend to a guest", "Flashlights, mirrors and more for visitors without a badge", "guest", "y") : ""}
+      ${sCan("equipment") ? tileHtml("addEq", `Add ${esc(term().equipment.toLowerCase())}`, "Name, then its tag or barcode", "plus") : ""}
+      ${sCan("people") ? tileHtml("addEmp", "Add employee", "Name, then their badge or its barcode", "person") : ""}
+      ${sCan("status") || sCan("equipment") ? tileHtml("item", `${esc(term().equipment)} status`, "Lost, out of service, new tag", "alert", "n") : ""}
+      ${sCan("people") || sCan("remove_people") ? tileHtml("people", "Employees", `${(T.data.roles || []).length ? "Roles, PINs, badges" : "Replace a lost badge"}${sCan("remove_people") ? ", deactivate" : ""}`, "people") : ""}
+      ${sCan("stations") && T.data.masters ? tileHtml("masters", "Master cards", `${T.data.masters.length} card${T.data.masters.length === 1 ? "" : "s"} · add a spare or turn off a lost one`, "card", "y") : ""}
+      ${tileHtml("station", "Station", admin ? "Wi-Fi, server, sync, sounds, reader arrow" : "Sync and connection", "gear", "n")}
     </div>`;
   else if (["addEmp", "addEq", "setPin", "guest", "masterPin"].includes(T.view)) body = formHtml();
   else if (T.view === "item") body = itemHtml();
@@ -2815,6 +2926,8 @@ function stationSettingsHtml() {
         <button class="sbtn" data-act="syncNow">Sync now</button></div>
       <div class="setrow"><small>Sounds</small><span class="v">${soundOn() ? "On" : "Off"}</span>
         <span style="display:flex;gap:.6cqw"><button class="sbtn" data-act="soundTest">Test</button><button class="sbtn" data-act="soundToggle">${soundOn() ? "Turn off" : "Turn on"}</button></span></div>
+      <div class="setrow"><small>Reader</small><span class="v">${READER_NAME[readerAt()]}</span>
+        <button class="sbtn" data-act="readerNext">Move it</button></div>
       <div class="setrow"><small>Station</small><span class="v">${esc(S.saved.config?.station.name || "")} <i>· ${VERSION}</i></span>
         ${window.SP_TRY || T.techOffline ? "" : `<button class="sbtn danger" data-act="askUnpair">Unpair…</button>`}</div>
     </div>`;
@@ -2957,6 +3070,7 @@ document.addEventListener("click", async (e) => {
     S.kbTarget = null; return unpair("Server changed. Enter an activation code from the new server.");
   }
   if (a === "cancelServer") { T.confirmServer = false; T.view = "station"; S.kbTarget = null; return renderMain(); }
+  if (a === "readerNext") { S.saved.readerAt = READER_AT[(READER_AT.indexOf(readerAt()) + 1) % READER_AT.length]; persist(); return renderMain(); }
   if (a === "soundToggle") { S.saved.sound = !soundOn(); persist(); syncSoundSwitch(); if (soundOn()) beep("ok"); return renderMain(); }
   if (a === "soundTest") { beep("ok", true); setTimeout(() => beep("ret", true), 700); setTimeout(() => beep("bad", true), 1400);
     setMsg("ok", "Playing: checkout, return, error."); return renderMain(); }
