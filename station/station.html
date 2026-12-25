@@ -201,6 +201,16 @@ html.kiosk .screen { border-radius: 0; }
 .ck-foot { display: flex; align-items: center; gap: 2cqw; } .ck-foot .timer { flex: 1; } .ck-foot span { font-size: 1.7cqw; color: var(--screen-muted); white-space: nowrap; }
 .ck-foot .done[disabled] { opacity: .45; }
 .ck-rows { display: flex; flex-direction: column; gap: 1.2cqw; min-height: 0; }
+.note-box { display: flex; align-items: center; gap: 1cqw; border: .25cqw solid var(--brand); border-radius: 1.2cqw; background: var(--screen-card); padding: .6cqw 1.4cqw; min-height: 5cqw; }
+.note-box .v { flex: 1; min-width: 0; font-size: 2.4cqw; font-weight: 600; color: var(--screen-ink); overflow-wrap: anywhere; line-height: 1.3; }
+.note-box .v i { color: var(--screen-muted); font-weight: 400; font-style: normal; }
+.note-box .v::after { content: ""; display: inline-block; width: .25cqw; height: 2.4cqw; background: var(--brand); margin-left: .2cqw; vertical-align: -.35cqw; animation: blink 1s steps(1) infinite; }
+@media (prefers-reduced-motion: reduce) { .note-box .v::after { animation: none; } }
+.note-kb { margin-top: .3cqw; gap: .45cqw; } .note-kb .key { height: 3.7cqw; font-size: 1.9cqw; }
+.noting .session { grid-template-columns: 1fr; } .noting .mine, .noting .sessbar { display: none; }
+.feed.note .prompt { margin: 0; } .note-kb .key[disabled] { opacity: .45; }
+.feed.note, .check.note { display: flex; flex-direction: column; gap: .8cqw; }
+.ck-note { display: block; font-size: 1.7cqw; color: var(--screen-muted); font-weight: 400; overflow-wrap: anywhere; }
 .ck-row { border: .25cqw solid var(--screen-line); border-radius: 1.4cqw; padding: 1.4cqw 1.8cqw; display: grid; gap: 1cqw; background: var(--screen); }
 .ck-row.on { border-color: var(--warn); } .ck-row b { font-family: var(--display); font-size: 2.6cqw; }
 .ck-chips { display: flex; flex-wrap: wrap; gap: 1cqw; }
@@ -905,7 +915,7 @@ const demo = {
       const open = demo.db.problems.find((p) => p.equipment_id === eq.id && !p.cleared_at && p.reason_id === r.id);
       if (open) return { ok: true, already_reported: true, id: open.id, equipment: { id: eq.id, name: eq.name }, reason: r.label, blocks_checkout: r.blocks_checkout };
       const p = { id: "p" + randHex(4), equipment_id: eq.id, reason_id: r.id, reason: r.label, blocks_checkout: r.blocks_checkout, reported_by_employee: emp.id,
-        station_id: st.id, client_report_id: a.p_client_report_id, reported_at: Math.min(a.p_occurred_at ? Date.parse(a.p_occurred_at) : clock.now(), clock.now()), cleared_at: null };
+        notes: a.p_notes || null, station_id: st.id, client_report_id: a.p_client_report_id, reported_at: Math.min(a.p_occurred_at ? Date.parse(a.p_occurred_at) : clock.now(), clock.now()), cleared_at: null };
       demo.db.problems.push(p);
       return { ok: true, id: p.id, equipment: { id: eq.id, name: eq.name }, reason: r.label, blocks_checkout: r.blocks_checkout, held_by_reporter: eq.current_employee_id === emp.id };
     },
@@ -1887,9 +1897,9 @@ function renderSession(el) {
     return `<li><b>${esc(q.name)}</b>${chip}<small>${esc(sub)}</small></li>`;
   }).join("");
   const rep = s.report;
-  const left = Math.max(0, SESSION_MS - (Date.now() - s.last));
+  const left = Math.max(0, sessMs() - (Date.now() - s.last));
   el.innerHTML = `
-    <div class="session-wrap">
+    <div class="session-wrap ${rep?.step === "note" ? "noting" : ""}">
       <div class="session">
         <div class="mine">
           <p class="hello">Hi, ${esc(first)}</p>
@@ -1904,7 +1914,7 @@ function renderSession(el) {
         </div>`}
       </div>
       <div class="sessbar">
-        <div class="timer" aria-hidden="true"><i id="timerBar" style="width:${(left / SESSION_MS) * 100}%"></i></div>
+        <div class="timer" aria-hidden="true"><i id="timerBar" style="width:${(left / sessMs()) * 100}%"></i></div>
         <span id="timerTxt">Signs out in ${Math.ceil(left / 1000)}s</span>
         ${rep ? `<button class="sbtn" id="repCancel">Cancel report</button>` : reasons().length ? `<button class="sbtn" id="reportBtn">Report a problem</button>` : ""}
         ${s.emp.role === "manager" || s.emp.role === "admin" ? `<button class="sbtn" id="staffBtn">Admin menu</button>` : ""}
@@ -1915,14 +1925,42 @@ function renderSession(el) {
   $("#reportBtn")?.addEventListener("click", () => { s.report = { step: "item" }; s.last = Date.now(); renderMain(); });
   $("#repCancel")?.addEventListener("click", () => { s.report = null; s.last = Date.now(); renderMain(); });
   el.querySelectorAll("[data-rep]").forEach((li) => li.addEventListener("click", () => { const q = S.saved.cache.equipment.find((x) => x.id === li.dataset.rep); if (q) chooseReportItem(q.nfc_uid); }));
-  el.querySelectorAll("[data-reason]").forEach((b) => b.addEventListener("click", () => submitReport(b.dataset.reason)));
+  el.querySelectorAll("[data-reason]").forEach((b) => b.addEventListener("click", () => {
+    const id = b.dataset.reason;
+    if (!isOther(id)) return submitReport(id);
+    s.report = { step: "note", item: s.report.item, reason: id, note: "" }; s.last = Date.now(); renderMain(); }));
+  el.querySelectorAll("[data-nk]").forEach((b) => b.addEventListener("click", () => {
+    const r = s.report; if (r?.step !== "note") return; const k = b.dataset.nk; s.last = Date.now();
+    if (k === "SEND") return r.note.trim() ? submitReport(r.reason, r.note.trim()) : undefined;
+    if (k === "BACK") { s.report = { step: "reason", item: r.item }; return renderMain(); }
+    r.note = noteType(r.note, k); renderMain(); }));
   $("#staffBtn")?.addEventListener("click", () => beginStaff(s.emp));   // manager/admin fobs only, PIN next
+}
+/* "Other" (any reason whose name starts with Other) opens a text box with the on-screen keyboard to say what's wrong. */
+const NOTE_MAX = 200;
+const isOther = (id) => /^other\b/i.test(reasons().find((r) => r.id === id)?.label || "");
+function noteKbHtml(v, sendLabel) {
+  const ready = !!v.trim();
+  return `<div class="note-box"><span class="v">${v ? esc(v) : "<i>Type what's wrong</i>"}</span><button class="sbtn" data-nk="BACK">Back</button></div>
+    <div class="kb note-kb">${KB_ROWS.map((row) => [...row].map((c) => `<button class="key" data-nk="${c}">${c}</button>`).join("")).join("")}
+      ${[".", ",", "?"].map((c) => `<button class="key" data-nk="${c}">${c}</button>`).join("")}
+      <button class="key w3" data-nk="DEL">⌫</button><button class="key w5" data-nk="SPACE">space</button><button class="key w2 go2" data-nk="SEND" ${ready ? "" : "disabled"}>${esc(sendLabel)}</button></div>`;
+}
+// Sentence case: a capital at the start and after . ? !, small letters elsewhere.
+function noteType(v, k) {
+  if (k === "DEL") return v.slice(0, -1);
+  if (k === "SPACE") return v && !v.endsWith(" ") ? v + " " : v;
+  if (v.length >= NOTE_MAX) return v;
+  return v + (/^[A-Z]$/.test(k) && v && !/[.?!]\s*$/.test(v) ? k.toLowerCase() : k);
 }
 /* ---------- Report a problem: pick the item (tap it, or touch one you have), then what's wrong ---------- */
 function reportHtml(rep, nMine) {
   if (rep.step === "item") return `<div class="feed report">
       <p class="prompt">Report a problem<small>Tap the ${esc(term().equipment.toLowerCase())} that has the problem${nMine ? ", or touch one of yours on the left" : ""}.</small></p>
       <div class="tapcard">${TAP_SVG}<b>Tap the item now</b><span>Then pick what's wrong.</span></div></div>`;
+  if (rep.step === "note") return `<div class="feed report note">
+      <p class="prompt">What's wrong with ${esc(rep.item.name)}?<small>Type it in. A supervisor sees this right away.</small></p>
+      ${noteKbHtml(rep.note, "Send")}</div>`;
   return `<div class="feed report">
       <p class="prompt">What's wrong with ${esc(rep.item.name)}?<small>A supervisor sees this right away.</small></p>
       <div class="rgrid fit" data-fit=",dense">${reasons().map((r) => `<button class="rbtn ${r.blocks_checkout ? "stop" : ""}" data-reason="${esc(r.id)}"><b>${esc(r.label)}</b>${r.blocks_checkout ? "<small>Stops checkout until fixed</small>" : ""}</button>`).join("")}</div></div>`;
@@ -1933,10 +1971,10 @@ function chooseReportItem(uid) {
   s.report = { step: "reason", item }; s.last = Date.now(); beep("ok"); renderMain();
 }
 // Send one report (or save it on the station when offline). Returns what happened.
-async function sendReport(emp, item, reasonId) {
+async function sendReport(emp, item, reasonId, note) {
   const r0 = reasons().find((x) => x.id === reasonId) || { label: "Problem", blocks_checkout: false };
   const args = { p_device_key: S.saved.deviceKey, p_client_report_id: uuid(), p_badge_uid: emp.badge_uid, p_equipment_uid: item.nfc_uid,
-                 p_reason: reasonId, p_occurred_at: new Date(clock.now()).toISOString() };
+                 p_reason: reasonId, p_occurred_at: new Date(clock.now()).toISOString(), ...(note ? { p_notes: note.slice(0, 500) } : {}) };
   let r = null;
   if (!S.saved.queue.length) { try { r = await call("station_report_problem", args); } catch { r = null; } }
   if (r && !r.ok && r.error === "station_not_authorized") { lockedOut(); return { ok: false, error: r.error }; }
@@ -1948,16 +1986,16 @@ async function sendReport(emp, item, reasonId) {
   persist(); renderTop(); renderStatus();
   return { ok: true, label, blocks, offline: !r, already: !!r?.already_reported, mine: cached?.current_employee_id === emp.id };
 }
-async function submitReport(reasonId) {
+async function submitReport(reasonId, note) {
   const s = S.session; if (!s?.report?.item) return;
   const item = s.report.item; s.report = null; s.last = Date.now();
   const pending = { tone: "wait", title: "Reporting", item: item.name, lines: [] };
   addResult(pending);
-  const x = await sendReport(s.emp, item, reasonId);
+  const x = await sendReport(s.emp, item, reasonId, note);
   if (!x.ok) { if (x.error === "station_not_authorized") return; beep("bad");
     return replaceResult(pending, { tone: "bad", kind: "refused", title: "Not reported", item: item.name, detail: "try again", lines: [{ text: "Try again, or tell a supervisor. Error: " + x.error }] }); }
   beep("ok");
-  const lines = [{ text: x.already ? `${x.label} was already reported. Thanks for letting us know.` : `${x.label}. A supervisor will take a look.`, note: true }];
+  const lines = [{ text: x.already ? `${x.label} was already reported. Thanks for letting us know.` : `${x.label}${note ? `: ${note.replace(/[.?!]+$/, "")}` : ""}. A supervisor will take a look.`, note: true }];
   if (x.blocks) lines.push({ text: x.mine ? "Nobody can check it out until it's fixed. Tap it again to return it." : "Nobody can check it out until it's fixed." });
   if (x.offline) lines.push({ text: "Saved on this station. It's sent when the connection is back." });
   replaceResult(pending, { tone: "warn", kind: "report", title: "Problem reported", item: item.name, detail: x.label.toLowerCase(), lines });
@@ -2104,6 +2142,8 @@ async function flush() {
 
 /* ---------- Taps ---------- */
 const SESSION_MS = 20000;
+const NOTE_MS = 60000;   // typing a problem: more time between keys
+const sessMs = () => S.session?.report?.step === "note" ? NOTE_MS : SESSION_MS;
 function handleTag(raw) {
   const uid = normUid(raw); if (uid.length < 4) return;
   wake();   // a tap wakes the screen and carries on as usual
@@ -2205,9 +2245,10 @@ function endSession() {
 }
 /* ---------- After returns: any problems? ---------- */
 const CHECK_MS = 25000;
+const checkMs = () => S.check?.step === "note" ? NOTE_MS : CHECK_MS;
 function renderCheck(el) {
-  const c = S.check; const n = c.items.length; const left = Math.max(0, CHECK_MS - (Date.now() - c.at));
-  const timer = `<div class="timer" aria-hidden="true"><i id="ckBar" style="width:${(left / CHECK_MS) * 100}%"></i></div>`;
+  const c = S.check; const n = c.items.length; const left = Math.max(0, checkMs() - (Date.now() - c.at));
+  const timer = `<div class="timer" aria-hidden="true"><i id="ckBar" style="width:${(left / checkMs()) * 100}%"></i></div>`;
   if (c.step === "ask") {
     el.innerHTML = `<div class="check">
       <div class="ck-ask"><h2>Any problems with what you returned?</h2>
@@ -2218,16 +2259,30 @@ function renderCheck(el) {
     $("#ckNo").addEventListener("click", () => finishCheck());
     return;
   }
+  if (c.step === "note") {
+    const q = c.items.find((x) => x.id === c.noteFor);
+    el.innerHTML = `<div class="check rep note"><div class="ck-ask"><h2>What's wrong with ${esc(q?.name || "it")}?</h2><p>Type it in.</p></div>
+      ${noteKbHtml(c.noteText, "Save")}<div class="ck-foot">${timer}</div></div>`;
+    el.querySelectorAll("[data-nk]").forEach((b) => b.addEventListener("click", () => {
+      const k = b.dataset.nk; c.at = Date.now();
+      if (k === "SEND") { if (!c.noteText.trim()) return; c.picks[c.noteFor] = c.noteReason; (c.notes ||= {})[c.noteFor] = c.noteText.trim(); c.step = "report"; }
+      else if (k === "BACK") c.step = "report";
+      else c.noteText = noteType(c.noteText, k);
+      renderMain(); }));
+    return;
+  }
   const count = Object.keys(c.picks).length;
   el.innerHTML = `<div class="check rep">
     <div class="ck-ask"><h2>What's wrong?</h2><p>Pick a reason for each item with a problem. Leave the others.</p></div>
-    <div class="ck-rows fit" data-fit=",dense">${c.items.map((q) => `<div class="ck-row ${c.picks[q.id] ? "on" : ""}"><b>${esc(q.name)}</b>
+    <div class="ck-rows fit" data-fit=",dense">${c.items.map((q) => `<div class="ck-row ${c.picks[q.id] ? "on" : ""}"><b>${esc(q.name)}${c.picks[q.id] && c.notes?.[q.id] ? `<small class="ck-note">${esc(c.notes[q.id])}</small>` : ""}</b>
       <div class="ck-chips">${reasons().map((r) => `<button class="ckchip ${c.picks[q.id] === r.id ? "on" : ""}" data-ck-item="${esc(q.id)}" data-ck-reason="${esc(r.id)}">${esc(r.label)}</button>`).join("")}</div></div>`).join("")}</div>
     <div class="ck-foot">${timer}<button class="sbtn" id="ckBack">Back</button>
       <button class="done" id="ckSend" ${count && !c.busy ? "" : "disabled"}>${c.busy ? "Sending…" : count ? `Report ${count} item${count > 1 ? "s" : ""}` : "Pick a reason"}</button></div></div>`;
   el.querySelectorAll("[data-ck-item]").forEach((b) => b.addEventListener("click", () => {
-    const id = b.dataset.ckItem; c.picks[id] = c.picks[id] === b.dataset.ckReason ? undefined : b.dataset.ckReason; if (!c.picks[id]) delete c.picks[id];
-    c.at = Date.now(); renderMain(); }));
+    const id = b.dataset.ckItem, reason = b.dataset.ckReason; c.at = Date.now();
+    if (c.picks[id] === reason) { delete c.picks[id]; if (c.notes) delete c.notes[id]; return renderMain(); }
+    if (isOther(reason)) { Object.assign(c, { step: "note", noteFor: id, noteReason: reason, noteText: "" }); return renderMain(); }
+    c.picks[id] = reason; if (c.notes) delete c.notes[id]; renderMain(); }));
   $("#ckBack").addEventListener("click", () => { c.step = "ask"; c.picks = {}; c.at = Date.now(); renderMain(); });
   $("#ckSend").addEventListener("click", () => finishCheck());
 }
@@ -2236,8 +2291,8 @@ async function finishCheck(quiet) {
   const c = S.check; if (!c || c.busy) return;
   const picks = Object.entries(c.picks);
   if (picks.length) { c.busy = true; if (!quiet) renderMain();
-    for (const [id, reason] of picks) { const q = c.items.find((x) => x.id === id); const x = await sendReport(c.emp, q, reason);
-      if (S.summary) S.summary.reported.push({ item: q.name, label: x.label || "Problem", ok: x.ok, offline: x.offline }); } }
+    for (const [id, reason] of picks) { const q = c.items.find((x) => x.id === id); const note = c.notes?.[id]; const x = await sendReport(c.emp, q, reason, note);
+      if (S.summary) S.summary.reported.push({ item: q.name, label: (x.label || "Problem") + (note ? `: ${note}` : ""), ok: x.ok, offline: x.offline }); } }
   if (S.check !== c) return;
   S.check = null;
   if (quiet || !S.summary) { S.summary = null; S.screen = "idle"; return render(); }
@@ -3379,18 +3434,18 @@ setInterval(() => {               // clock + sign-out timer
     if (left <= 0) endSummary(); else { const b = $("#sumBar"); if (b) b.style.width = (left / SUMMARY_MS) * 100 + "%"; }
   }
   if (S.check && S.screen === "check" && !S.check.busy) {
-    const left = CHECK_MS - (Date.now() - S.check.at);
-    if (left <= 0) finishCheck(); else { const b = $("#ckBar"); if (b) b.style.width = (left / CHECK_MS) * 100 + "%"; }
+    const left = checkMs() - (Date.now() - S.check.at);
+    if (left <= 0) finishCheck(); else { const b = $("#ckBar"); if (b) b.style.width = (left / checkMs()) * 100 + "%"; }
   }
   if (S.lookup) {
     const left = LOOKUP_MS - (Date.now() - S.lookup.at);
     if (left <= 0) endLookup(); else { const b = $("#lkBar"); if (b) b.style.width = (left / LOOKUP_MS) * 100 + "%"; }
   }
   if (S.session) {
-    const left = SESSION_MS - (Date.now() - S.session.last);
+    const left = sessMs() - (Date.now() - S.session.last);
     if (left <= 0) return endSession();
     const bar = $("#timerBar"), txt = $("#timerTxt");
-    if (bar) bar.style.width = (left / SESSION_MS) * 100 + "%";
+    if (bar) bar.style.width = (left / sessMs()) * 100 + "%";
     if (txt) txt.textContent = `Signs out in ${Math.ceil(left / 1000)}s`;
   }
 }, 500);

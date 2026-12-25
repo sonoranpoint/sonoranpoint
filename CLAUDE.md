@@ -59,6 +59,10 @@ See README.md for the full product description.
   Touch scrolling: lists (`.fit`, `touch-action: pan-y`) scroll with a finger; `install.sh` ties touch to the DSI screen with
   `mouseEmulation="no"` so the browser gets real touches. Fallback in the page for touches that arrive as mouse presses: drag to scroll
   (`scrollerOf`, `DRAG_PX` 10; the click ending a drag is swallowed). Scrolling keeps a visit / the Admin menu open (session.last, staff.at).
+- "Other" problem reason (any reason whose label starts with Other, `isOther`): opens a text box with the on-screen keyboard (`noteKbHtml`,
+  `noteType` = sentence case, 200 chars, keys `data-nk`) in both Report a problem (`s.report.step = "note"`, full width, session bar hidden) and
+  the after-returns question (`S.check.step = "note"`, `c.notes`). Sent as `p_notes` to `station_report_problem` (no migration); 60 s timeout
+  while typing (`NOTE_MS`, `sessMs()`/`checkMs()`). Tests: station18.
 - Boot screen: `station/pi/splash/` (Plymouth script theme `sonoranpoint` + logo turned 0/90/180/270), shipped in install.zip only
   (`deploy/build.py` `splash`), installed by install.sh step "Boot screen" (config.txt `disable_splash=1`, quiet cmdline, console on tty3,
   `plymouth-set-default-theme -R`). Logo turn follows the Screen step's ROT (PIL rotate(90) = counter-clockwise for transform 90; checked
