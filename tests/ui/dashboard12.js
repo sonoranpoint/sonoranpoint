@@ -14,7 +14,10 @@ const click = async (sel) => { const el = doc.querySelector(sel); if (!el) throw
   check(E("S.route") === "handoff" && /shift handoff/.test(txt()) && doc.querySelector(".sectabs a.on")?.textContent === "Shift handoff", "Reports has a Shift handoff tab that opens the page", txt());
   const outN = E("handCurrent()[1].out.length");
   check(new RegExp(`Still checked out \\(${outN}\\)`).test(txt()) && /overdue/.test(txt()) && /Open problems/.test(txt()), `lists what's still out (${outN}), overdue and problems`, txt());
-  check(/Vehicle inspections today/.test(txt()), "shows today's vehicle inspections");
+  // Which shift is picked first depends on the time of day; use one whose contract has vehicles
+  const withVeh = E("(handReports().find(r => handoffData(r).vs.length) || {}).key");
+  if (withVeh && E("handCurrent()[1].vs.length") === 0) { const p0 = doc.querySelector("#handPick"); p0.value = withVeh; p0.dispatchEvent(new dom.window.Event("change", { bubbles: true })); await sleep(15); }
+  check(withVeh && /Vehicle inspections today/.test(txt()), "shows today's vehicle inspections");
   const ended = E("handReports().find(r => !r.inProgress && !r.ack).key");
   const pick = doc.querySelector("#handPick"); pick.value = ended; pick.dispatchEvent(new dom.window.Event("change", { bubbles: true })); await sleep(15);
   const note = doc.querySelector("#handNote"); note.value = "PDA 02 back Monday"; note.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
