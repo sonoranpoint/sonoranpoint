@@ -152,8 +152,8 @@ down and only corrects itself once it reaches the internet, so taps made before 
    the USB-C port.
 2. Turn on charging: add `dtparam=rtc_bbat_vchg=3000000` to `/boot/firmware/config.txt` and reboot. Only do this with the
    official rechargeable battery. Never charge a plain CR2032 coin cell.
-3. Check it: `cat /sys/devices/platform/soc/soc:rpi_rtc/rtc/rtc0/charging_voltage` shows `3000000`, and `sudo hwclock -r` shows
-   the right time.
+3. Check it: `find /sys -name charging_voltage 2>/dev/null | xargs cat` shows `3000000` (the path differs between kernels), and
+   `timedatectl` shows an "RTC time" matching "Universal time" (newer Pi OS has no `hwclock`; it's in `util-linux-extra`).
 
 ## Built-in NFC reader (PN532, e.g. HiLetgo PN532 NFC Module V3)
 
