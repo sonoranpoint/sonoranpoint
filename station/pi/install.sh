@@ -20,7 +20,7 @@ command -v nmcli >/dev/null || { echo "This needs Raspberry Pi OS Bookworm or la
 
 step "Packages"
 apt-get update -q
-apt-get install -y -q i2c-tools python3-venv openssl curl unattended-upgrades wlr-randr plymouth
+apt-get install -y -q i2c-tools python3-venv openssl curl unattended-upgrades wlr-randr plymouth swaybg
 command -v chromium >/dev/null || command -v chromium-browser >/dev/null || apt-get install -y -q chromium || apt-get install -y -q chromium-browser
 CHROMIUM=$(command -v chromium || command -v chromium-browser)
 
@@ -166,6 +166,38 @@ mkdir -p "$KHOME/.config/labwc"
 AUTO="$KHOME/.config/labwc/autostart"
 touch "$AUTO"; grep -q station-kiosk "$AUTO" || echo "/usr/local/bin/station-kiosk &" >> "$AUTO"
 chown -R "$KUSER": "$KHOME/.config/labwc"
+
+# Station session: labwc with only our own config, so the Pi desktop (wallpaper, taskbar) never shows. The boot logo stays up
+# (swaybg, same logo and blue as the boot screen) until the station opens over it. SP_DESKTOP=on keeps the normal desktop instead.
+if [ "${SP_DESKTOP:-off}" != on ] && [ -d /etc/lightdm ] && command -v labwc >/dev/null; then
+  KD=/etc/sp-station/labwc; mkdir -p "$KD"
+  [ -f splash/logo.png ] && cp splash/logo.png /etc/sp-station/boot-logo.png
+  if [ -s "$KHOME/.config/labwc/rc.xml" ]; then cp "$KHOME/.config/labwc/rc.xml" "$KD/rc.xml"
+  else printf '<?xml version="1.0"?>\n<labwc_config>\n</labwc_config>\n' > "$KD/rc.xml"; fi
+  { echo "$ROTATE_CMD"
+    [ -f /etc/sp-station/boot-logo.png ] && echo "swaybg -c '#0e1622' -i /etc/sp-station/boot-logo.png -m center &" || echo "swaybg -c '#0e1622' &"
+    echo "/usr/local/bin/station-kiosk &"; } > "$KD/autostart"
+  chmod 644 "$KD"/*
+  cat > /usr/share/wayland-sessions/sp-station.desktop <<'SESSION'
+[Desktop Entry]
+Name=Sonoran Point station
+Comment=The station full screen, without the desktop
+Exec=labwc -C /etc/sp-station/labwc
+Type=Application
+DesktopNames=sp-station
+SESSION
+  printf '[Seat:*]\nautologin-user=%s\nautologin-session=sp-station\nuser-session=sp-station\n' "$KUSER" > /etc/lightdm/lightdm.conf.d/50-sp-station.conf
+  # lightdm.conf itself is read last and raspi-config writes a session there: point those lines at ours too
+  if [ -f /etc/lightdm/lightdm.conf ]; then
+    [ -f /etc/lightdm/lightdm.conf.sp-backup ] || cp /etc/lightdm/lightdm.conf /etc/lightdm/lightdm.conf.sp-backup
+    sed -i -E 's/^#?(autologin-session|user-session)=.*/\1=sp-station/' /etc/lightdm/lightdm.conf
+  fi
+  echo "  starts straight into the station (no desktop); SP_DESKTOP=on brings the desktop back"
+else
+  echo "  normal desktop session kept"
+  [ -f /etc/lightdm/lightdm.conf.sp-backup ] && cp /etc/lightdm/lightdm.conf.sp-backup /etc/lightdm/lightdm.conf
+  [ -d /etc/lightdm ] && printf '[Seat:*]\nautologin-user=%s\n' "$KUSER" > /etc/lightdm/lightdm.conf.d/50-sp-station.conf
+fi
 
 step "Security updates"
 dpkg-reconfigure -f noninteractive unattended-upgrades || true

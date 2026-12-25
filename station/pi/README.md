@@ -22,7 +22,7 @@ sudo reboot
 logs in to the desktop automatically, turns off screen blanking, opens the station full screen at boot
 (`/usr/local/bin/station-kiosk`, started from `~/.config/labwc/autostart`; it reopens if closed), turns on automatic security
 updates, and prints a check of each piece. Running it again updates the Pi programs. `install.zip` is built by `deploy/build.py`
-on every deploy. To get to the desktop while testing: `sudo pkill -f station-kiosk; pkill chromium` over SSH.
+on every deploy. To get to the desktop while testing: `sudo SP_DESKTOP=on ./install.sh` and reboot (the station session has no desktop).
 The steps below are what it does, for doing it by hand.
 
 ## Install the app and the updater
@@ -137,6 +137,11 @@ light logo on the station's dark blue (#0e1622), turned the same way as the Scre
 `disable_splash=1` in config.txt (no rainbow square) and adds `quiet splash loglevel=3 logo.nologo vt.global_cursor_default=0
 plymouth.ignore-serial-consoles` to cmdline.txt with `console=tty1` moved to tty3 (no boot text); the first run keeps
 `cmdline.txt.sp-backup`. Logo sideways or upside down while it boots? Tell us (it follows SP_ROTATE). `sudo SP_SPLASH=off ./install.sh` skips it.
+
+No desktop: the Pi logs in to its own session, `sp-station` (`/usr/share/wayland-sessions/sp-station.desktop` = `labwc -C
+/etc/sp-station/labwc`, set as lightdm's autologin session; `lightdm.conf.sp-backup` keeps the original). That config has only our
+autostart: turn the screen, `swaybg` with the boot logo on the dark blue, then `station-kiosk`. So it goes boot logo → logo → station,
+and the taskbar and wallpaper never show. To get the normal desktop back (for testing): `sudo SP_DESKTOP=on ./install.sh` and reboot.
 
 ## Clock battery (Pi 5)
 

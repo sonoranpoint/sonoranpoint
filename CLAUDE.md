@@ -61,6 +61,8 @@ See README.md for the full product description.
   (`deploy/build.py` `splash`), installed by install.sh step "Boot screen" (config.txt `disable_splash=1`, quiet cmdline, console on tty3,
   `plymouth-set-default-theme -R`). Logo turn follows the Screen step's ROT (PIL rotate(90) = counter-clockwise for transform 90; not yet
   checked on hardware). SP_SPLASH=off skips it.
+  The Pi boots into its own session `sp-station` (lightdm autologin-session; `labwc -C /etc/sp-station/labwc`, autostart = rotate +
+  `swaybg` boot logo + station-kiosk), so the Pi desktop never shows. `SP_DESKTOP=on` restores the normal desktop session.
 
 ## Contracts
 - A company's work is split into contracts (customer's own word: `terminology.contract`), a tree in `public.contracts`.
