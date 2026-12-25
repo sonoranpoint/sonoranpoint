@@ -35,7 +35,7 @@ const ALEX = "04BA00000001", PRIYA = "04BA0000000C";
   await sleep(1900);
   check(!doc.querySelector("#flash"), "it goes away on its own");
   await tap(free[0].uid, 500);
-  check(doc.querySelector("#flash")?.classList.contains("ret") && /Returned/.test(doc.querySelector("#flash").textContent), "returning turns it blue");
+  check(!doc.querySelector("#flash") && doc.querySelector("#screen .results")?.textContent.includes(free[0].name), "returning doesn't flash: it just joins the list");
   // Something that can't go out: red, stays longer, a touch closes it
   E(`demo.db.equipment.find(q => q.id === '${free[1].id}').status = 'maintenance'; demo.save()`);
   E(`S.saved.cache.equipment.find(q => q.id === '${free[1].id}').status = 'maintenance'`);
@@ -51,6 +51,20 @@ const ALEX = "04BA00000001", PRIYA = "04BA0000000C";
   check(!!doc.querySelector("#flash"), "(flash up again)");
   await click("#doneBtn", 100);
   check(!doc.querySelector("#flash") && !E("S.flash"), "Done clears it");
+  E("endSummary(); S.check = null; S.screen = 'idle'; render()"); await sleep(30);
+  // Bring things back, then Done (or the timer): green check, everything brought back listed
+  await tap(ALEX, 200); await tap(free[0].uid, 400);
+  check(!doc.querySelector("#flash"), "(return: no flash)");
+  await click("#doneBtn", 150);
+  if (E("S.screen") === "check") await click("#ckNo", 150);
+  const sum = doc.querySelector("#screen .summary");
+  check(sum?.classList.contains("good") && sum.querySelector(".sum-check") && /Checked in/.test(sum.textContent)
+        && sum.querySelector(".sum-col.ins")?.textContent.includes(free[0].name), "Done: green check, Checked in, and the list of what was brought back");
+  E("endSummary()"); await sleep(30);
+  await tap(ALEX, 200); E(`handleTag('${free[0].uid}')`); await sleep(300); E(`handleTag('${free[0].uid}')`); await sleep(400);
+  E("S.session.last = Date.now() - SESSION_MS - 10"); await sleep(700);
+  if (E("S.screen") === "check") await click("#ckNo", 150);
+  check(doc.querySelector("#screen .summary.good .sum-col.ins")?.textContent.includes(free[0].name), "the timer running out shows the same confirmation");
   E("endSummary()"); await sleep(30);
 
   // Admin menu: icons, and the reader arrow can be moved

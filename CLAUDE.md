@@ -51,7 +51,9 @@ See README.md for the full product description.
   darkening for the top bar that carries only a light logo (console mirrors: `stUi`, `stDarkBar`, `ST_SCREEN`, preview `.pv-reader`).
   Waiting screen `.idle2`: centered "Tap your badge" + an arrow at the reader (`readerAt()`, `S.saved.readerAt` below/left/right/above/off,
   Admin menu › Station › Reader "Move it" = act `readerNext`). After each tap in a session `flash(res)` (from `replaceResult`) shows `#flash` over
-  the screen: ok green / ret blue / warn amber / bad red, `FLASH_MS` 1.8 s, bad 4 s, a touch closes it (`endFlash`; cleared on start/end of a visit).
+  the screen: ok green / warn amber / bad red, `FLASH_MS` 1.8 s, bad 4 s, a touch closes it (`endFlash`; cleared on start/end of a visit).
+  Returns (kind "in") never flash (Dez, 2026-12-25): they only join the list; Done or the timer -> (problems question if the company has
+  reasons) -> green summary (`good: true` always) listing what was brought back.
   Admin menu tiles via `tilesHtml([...])` (up to 6 in 3 columns, 7+ in 4, the last tile spans any gap so it always fits one screen) of
   `tileHtml(act, title, sub, icon, tint, primary)` + `TILE_ICO`. Tests: station17.
   Touch scrolling: lists (`.fit`, `touch-action: pan-y`) scroll with a finger; `install.sh` ties touch to the DSI screen with

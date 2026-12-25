@@ -2195,7 +2195,7 @@ function endSession() {
     S.session = null;
     const have = S.saved.cache ? S.saved.cache.equipment.filter((q) => q.current_employee_id === s.emp.id).length : 0;
     S.summary = { emp: s.emp, outs: [...final.values()].filter((r) => r.kind === "out"), ins: [...final.values()].filter((r) => r.kind === "in"),
-                  refused: [...refused.values()], have, at: Date.now(), reported: [] };
+                  refused: [...refused.values()], have, at: Date.now(), reported: [], good: true };
     S.screen = "summary";
     // Brought something back: ask if anything's wrong with it before showing the summary.
     const back = S.summary.ins.map((r) => S.saved.cache?.equipment.find((q) => q.nfc_uid === r.uid)).filter(Boolean);
@@ -2388,13 +2388,15 @@ function replaceResult(old, res) {
   if (i >= 0) S.session.results[i] = res; else addResult(res);
   S.session.last = Date.now(); renderMain(); flash(res);
 }
-/* 2.0: after each tap the whole screen turns green (out), blue (back), amber (look at this) or red (didn't happen) for a moment.
+/* 2.0: after each checkout the whole screen turns green (out), amber (look at this) or red (didn't happen) for a moment;
+   returns only join the list.
    Red stays longer; a touch anywhere closes it early. The list underneath has the same result. */
 const FLASH_MS = 1800, FLASH_BAD_MS = 4000;
 const FLASH_ICO = { ok: `<path d="M5 12.5l4.5 4.5L19 7.5"/>`, ret: `<path d="M19 12H5M11 6l-6 6 6 6"/>`, warn: `<path d="M12 7v6M12 17v.5"/>`, bad: `<path d="M7 7l10 10M17 7L7 17"/>` };
 let flashTimer;
 function flash(res) {
-  if (!FLASH_ICO[res.tone] || S.flashOff) return;
+  // Returns don't flash: they just join the list (notes and all), and the green summary at the end lists everything brought back
+  if (!FLASH_ICO[res.tone] || S.flashOff || res.kind === "in") return;
   S.flash = res; renderLayer();
   clearTimeout(flashTimer); flashTimer = setTimeout(endFlash, res.tone === "bad" ? FLASH_BAD_MS : FLASH_MS);
 }
