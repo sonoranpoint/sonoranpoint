@@ -122,9 +122,15 @@ It runs as root because changing Wi-Fi needs it. It only accepts connections fro
 | 39 (GND) | Amplifier GND |
 | 40 (GPIO 21) | Amplifier DIN |
 
-The display's video and touch go over the DSI ribbon; only its power uses the header. It is portrait by default (1200 x 1920):
-turn it to landscape in Control Centre › Screens (DSI-1 › Orientation › Left or Right). Unplug any HDMI monitor so the station
-opens on the touchscreen. The station keeps its 5:3 shape, so a 16:10 screen shows thin black bars top and bottom.
+The display's video and touch go over the DSI ribbon; only its power uses the header. Its 3-pin power plug sits on pins 2, 4 and 6
+(nothing in the middle, but it covers pin 4), so it can't share the header with the amplifier on pin 4 as is: take the red and black
+wires out of the 3-pin housing into single Dupont housings (red pin 2, black pin 6 or any free GND), or feed the amplifier from pin 2
+with a Y jumper. The amplifier's GND can be any free GND (14 and 39 both work).
+
+The panel is portrait (1200 x 1920). `install.sh` turns a portrait DSI screen a quarter turn at boot (`wlr-randr --output DSI-n
+--transform 90` at the top of `station-kiosk`) and ties touch to it (`<touch mapToOutput="DSI-n"/>` in `~/.config/labwc/rc.xml`), so
+touch turns with it. Upside down? Rerun with `sudo SP_ROTATE=270 bash install.sh`. Unplug any HDMI monitor so the station opens on the
+touchscreen. The station keeps its 5:3 shape, so the 16:10 screen shows thin black bars top and bottom.
 
 ## Clock battery (Pi 5)
 

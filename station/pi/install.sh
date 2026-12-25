@@ -20,7 +20,7 @@ command -v nmcli >/dev/null || { echo "This needs Raspberry Pi OS Bookworm or la
 
 step "Packages"
 apt-get update -q
-apt-get install -y -q i2c-tools python3-venv openssl curl unattended-upgrades
+apt-get install -y -q i2c-tools python3-venv openssl curl unattended-upgrades wlr-randr
 command -v chromium >/dev/null || command -v chromium-browser >/dev/null || apt-get install -y -q chromium || apt-get install -y -q chromium-browser
 CHROMIUM=$(command -v chromium || command -v chromium-browser)
 
@@ -94,10 +94,34 @@ systemctl daemon-reload
 systemctl enable --now station-updater station-wifi-helper station-nfc-reader
 systemctl restart station-updater station-wifi-helper station-nfc-reader
 
+step "Screen"
+# A Touch Display 2 is a portrait panel (the 10" is 1200x1920). The station is landscape, so turn it a quarter turn.
+# SP_ROTATE=90|270|180|0 overrides it (270 if it comes out upside down); no DSI screen (HDMI) = left alone.
+OUT=""; ROT=""
+for d in /sys/class/drm/card*-DSI-*; do
+  [ -e "$d/status" ] && [ "$(cat "$d/status")" = connected ] || continue
+  OUT=${d##*/}; OUT=${OUT#card*-}
+  MODE=$(head -n1 "$d/modes" 2>/dev/null); W=${MODE%x*}; H=${MODE#*x}
+  if [ -n "${SP_ROTATE:-}" ]; then ROT=$SP_ROTATE; elif [ -n "$MODE" ] && [ "${H%%[^0-9]*}" -gt "${W%%[^0-9]*}" ] 2>/dev/null; then ROT=90; fi
+  break
+done
+if [ -n "$OUT" ] && [ -n "$ROT" ]; then
+  echo "  $OUT ($MODE): turning it $ROT degrees"
+  RCX="$KHOME/.config/labwc/rc.xml"; mkdir -p "$KHOME/.config/labwc"
+  # Touch follows the screen's turn when it's tied to that screen
+  if [ ! -s "$RCX" ]; then printf '<?xml version="1.0"?>\n<labwc_config>\n  <touch mapToOutput="%s" mouseEmulation="yes"/>\n</labwc_config>\n' "$OUT" > "$RCX"
+  elif grep -q '<touch ' "$RCX"; then sed -i "s|<touch [^>]*/>|<touch mapToOutput=\"$OUT\" mouseEmulation=\"yes\"/>|" "$RCX"
+  else sed -i "s|</labwc_config>|  <touch mapToOutput=\"$OUT\" mouseEmulation=\"yes\"/>\n</labwc_config>|" "$RCX"; fi
+  ROTATE_CMD="wlr-randr --output $OUT --transform $ROT || true"
+else
+  echo "  no portrait DSI screen found: left as it is"; ROTATE_CMD=":"
+fi
+
 step "Start full screen at boot"
 cat > /usr/local/bin/station-kiosk <<EOF
 #!/bin/bash
-# Waits for the station app, then opens it full screen. Chromium restarts it if it closes.
+# Turns the screen to landscape if needed, waits for the station app, then opens it full screen. Chromium restarts it if it closes.
+$ROTATE_CMD
 for i in \$(seq 1 60); do curl -fs -o /dev/null http://localhost/ && break; sleep 1; done
 while true; do
   "$CHROMIUM" --kiosk --noerrdialogs --disable-session-crashed-bubble --disable-infobars --no-first-run \\
