@@ -543,6 +543,10 @@ insert into shifts (org_id, name, start_time, end_time, contract_id)
 select org_id, 'Guest test shift', (now() at time zone o.timezone - interval '1 hour')::time, (now() at time zone o.timezone + interval '2 hours')::time,
        (select s.contract_id from stations s where s.org_id = o.id order by s.created_at limit 1)
 from organizations o join equipment e on e.org_id = o.id and e.nfc_uid = '04DE000F01';
+-- other test shifts may be running at this hour too: park them so the test doesn't depend on the time of day
+create temp table parked_shifts as select id from shifts where active and name <> 'Guest test shift'
+  and org_id = (select org_id from equipment where nfc_uid = '04DE000F01');
+update shifts set active = false where id in (select id from parked_shifts);
 set role anon;
 select station_lend_guest(:'key', '04BA0000000A', '2468', null, 'Pat Inspector', 'FAA', '04DE000F01', gen_random_uuid()) as g1 \gset
 select pg_temp.ok((:'g1'::jsonb->>'ok')::boolean and :'g1'::jsonb->'guest'->>'company' = 'FAA' and :'g1'::jsonb->>'shift' = 'Guest test shift'
@@ -550,6 +554,9 @@ select pg_temp.ok((:'g1'::jsonb->>'ok')::boolean and :'g1'::jsonb->'guest'->>'co
                   'a manager lends a flashlight to a guest; it is due at the end of the shift running now');
 select pg_temp.ok((station_lend_guest(:'key', '04BA0000000A', '2468', (:'g1'::jsonb->'guest'->>'id')::uuid, null, null, '04DE000F02', gen_random_uuid())->>'ok')::boolean,
                   'and a mirror to the same guest');
+reset role;
+update shifts set active = true where id in (select id from parked_shifts);
+set role anon;
 select pg_temp.ok(station_lend_guest(:'key', '04BA0000000A', '2468', null, 'Someone Else', 'Boeing', '04DE000F01', gen_random_uuid())->>'error' = 'already_out',
                   'an item a guest has can''t be lent again until it comes back');
 select pg_temp.ok(station_lend_guest(:'key', '04BA0000000A', '2468', null, ' ', 'FAA', '04DE000F02', gen_random_uuid())->>'error' = 'name_required'
