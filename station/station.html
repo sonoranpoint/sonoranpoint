@@ -1927,21 +1927,20 @@ function renderSession(el) {
   el.querySelectorAll("[data-rep]").forEach((li) => li.addEventListener("click", () => { const q = S.saved.cache.equipment.find((x) => x.id === li.dataset.rep); if (q) chooseReportItem(q.nfc_uid); }));
   el.querySelectorAll("[data-reason]").forEach((b) => b.addEventListener("click", () => {
     const id = b.dataset.reason;
-    if (!isOther(id)) return submitReport(id);
     s.report = { step: "note", item: s.report.item, reason: id, note: "" }; s.last = Date.now(); renderMain(); }));
   el.querySelectorAll("[data-nk]").forEach((b) => b.addEventListener("click", () => {
     const r = s.report; if (r?.step !== "note") return; const k = b.dataset.nk; s.last = Date.now();
-    if (k === "SEND") return r.note.trim() ? submitReport(r.reason, r.note.trim()) : undefined;
+    if (k === "SEND") return r.note.trim() || !isOther(r.reason) ? submitReport(r.reason, r.note.trim() || undefined) : undefined;
     if (k === "BACK") { s.report = { step: "reason", item: r.item }; return renderMain(); }
     r.note = noteType(r.note, k); renderMain(); }));
   $("#staffBtn")?.addEventListener("click", () => beginStaff(s.emp));   // manager/admin fobs only, PIN next
 }
-/* "Other" (any reason whose name starts with Other) opens a text box with the on-screen keyboard to say what's wrong. */
+/* Every reason opens a text box with the on-screen keyboard. Words are optional, except for "Other" (any reason whose name starts with Other). */
 const NOTE_MAX = 200;
 const isOther = (id) => /^other\b/i.test(reasons().find((r) => r.id === id)?.label || "");
-function noteKbHtml(v, sendLabel) {
-  const ready = !!v.trim();
-  return `<div class="note-box"><span class="v">${v ? esc(v) : "<i>Type what's wrong</i>"}</span><button class="sbtn" data-nk="BACK">Back</button></div>
+function noteKbHtml(v, sendLabel, required) {
+  const ready = !required || !!v.trim();
+  return `<div class="note-box"><span class="v">${v ? esc(v) : required ? "<i>Type what's wrong</i>" : "<i>Add details (optional)</i>"}</span><button class="sbtn" data-nk="BACK">Back</button></div>
     <div class="kb note-kb">${KB_ROWS.map((row) => [...row].map((c) => `<button class="key" data-nk="${c}">${c}</button>`).join("")).join("")}
       ${[".", ",", "?"].map((c) => `<button class="key" data-nk="${c}">${c}</button>`).join("")}
       <button class="key w3" data-nk="DEL">⌫</button><button class="key w5" data-nk="SPACE">space</button><button class="key w2 go2" data-nk="SEND" ${ready ? "" : "disabled"}>${esc(sendLabel)}</button></div>`;
@@ -1958,9 +1957,10 @@ function reportHtml(rep, nMine) {
   if (rep.step === "item") return `<div class="feed report">
       <p class="prompt">Report a problem<small>Tap the ${esc(term().equipment.toLowerCase())} that has the problem${nMine ? ", or touch one of yours on the left" : ""}.</small></p>
       <div class="tapcard">${TAP_SVG}<b>Tap the item now</b><span>Then pick what's wrong.</span></div></div>`;
-  if (rep.step === "note") return `<div class="feed report note">
-      <p class="prompt">What's wrong with ${esc(rep.item.name)}?<small>Type it in. A supervisor sees this right away.</small></p>
-      ${noteKbHtml(rep.note, "Send")}</div>`;
+  if (rep.step === "note") { const req = isOther(rep.reason), lbl = reasons().find((r) => r.id === rep.reason)?.label || "Problem";
+    return `<div class="feed report note">
+      <p class="prompt">${req ? `What's wrong with ${esc(rep.item.name)}?` : `${esc(lbl)}: ${esc(rep.item.name)}`}<small>${req ? "Type it in. A supervisor sees this right away." : "Add details if you want, or just send."}</small></p>
+      ${noteKbHtml(rep.note, "Send", req)}</div>`; }
   return `<div class="feed report">
       <p class="prompt">What's wrong with ${esc(rep.item.name)}?<small>A supervisor sees this right away.</small></p>
       <div class="rgrid fit" data-fit=",dense">${reasons().map((r) => `<button class="rbtn ${r.blocks_checkout ? "stop" : ""}" data-reason="${esc(r.id)}"><b>${esc(r.label)}</b>${r.blocks_checkout ? "<small>Stops checkout until fixed</small>" : ""}</button>`).join("")}</div></div>`;
@@ -2261,11 +2261,13 @@ function renderCheck(el) {
   }
   if (c.step === "note") {
     const q = c.items.find((x) => x.id === c.noteFor);
-    el.innerHTML = `<div class="check rep note"><div class="ck-ask"><h2>What's wrong with ${esc(q?.name || "it")}?</h2><p>Type it in.</p></div>
-      ${noteKbHtml(c.noteText, "Save")}<div class="ck-foot">${timer}</div></div>`;
+    const req = isOther(c.noteReason), lbl = reasons().find((r) => r.id === c.noteReason)?.label || "Problem";
+    el.innerHTML = `<div class="check rep note"><div class="ck-ask"><h2>${req ? `What's wrong with ${esc(q?.name || "it")}?` : `${esc(lbl)}: ${esc(q?.name || "")}`}</h2><p>${req ? "Type it in." : "Add details if you want, or just save."}</p></div>
+      ${noteKbHtml(c.noteText, "Save", req)}<div class="ck-foot">${timer}</div></div>`;
     el.querySelectorAll("[data-nk]").forEach((b) => b.addEventListener("click", () => {
       const k = b.dataset.nk; c.at = Date.now();
-      if (k === "SEND") { if (!c.noteText.trim()) return; c.picks[c.noteFor] = c.noteReason; (c.notes ||= {})[c.noteFor] = c.noteText.trim(); c.step = "report"; }
+      if (k === "SEND") { const t = c.noteText.trim(); if (!t && isOther(c.noteReason)) return;
+        c.picks[c.noteFor] = c.noteReason; c.notes ||= {}; if (t) c.notes[c.noteFor] = t; else delete c.notes[c.noteFor]; c.step = "report"; }
       else if (k === "BACK") c.step = "report";
       else c.noteText = noteType(c.noteText, k);
       renderMain(); }));
@@ -2281,8 +2283,7 @@ function renderCheck(el) {
   el.querySelectorAll("[data-ck-item]").forEach((b) => b.addEventListener("click", () => {
     const id = b.dataset.ckItem, reason = b.dataset.ckReason; c.at = Date.now();
     if (c.picks[id] === reason) { delete c.picks[id]; if (c.notes) delete c.notes[id]; return renderMain(); }
-    if (isOther(reason)) { Object.assign(c, { step: "note", noteFor: id, noteReason: reason, noteText: "" }); return renderMain(); }
-    c.picks[id] = reason; if (c.notes) delete c.notes[id]; renderMain(); }));
+    Object.assign(c, { step: "note", noteFor: id, noteReason: reason, noteText: "" }); renderMain(); }));
   $("#ckBack").addEventListener("click", () => { c.step = "ask"; c.picks = {}; c.at = Date.now(); renderMain(); });
   $("#ckSend").addEventListener("click", () => finishCheck());
 }

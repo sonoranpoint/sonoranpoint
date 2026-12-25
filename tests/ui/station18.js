@@ -23,9 +23,10 @@ const ALEX = "04BA00000001";
   // Report a problem during a visit
   await tap(ALEX, 200);
   await click("#reportBtn"); await tap(items[0].uid, 200);
-  await click(`[data-reason="${dmg}"]`, 10);
-  check(!doc.querySelector("#screen .note-box"), "a normal reason doesn't ask for words");
-  await sleep(300);
+  await click(`[data-reason="${dmg}"]`);
+  check(!!doc.querySelector("#screen .note-box") && /optional/.test(text()) && !doc.querySelector('#screen [data-nk="SEND"]').disabled, "other reasons open the text box too, but words are optional");
+  await click('[data-nk="SEND"]', 400);
+  check(/Damaged\. A supervisor/.test(text()) && E(`demo.db.problems.find(p => p.equipment_id === '${items[0].id}').notes`) === null, "sending with nothing typed works");
   await click("#reportBtn"); await tap(items[1].uid, 200);
   await click(`[data-reason="${other}"]`);
   check(!!doc.querySelector("#screen .note-box") && !!doc.querySelector('#screen [data-nk="Q"]'), "Other opens a text box with a keyboard");
@@ -41,6 +42,12 @@ const ALEX = "04BA00000001";
   const p = E(`JSON.stringify(demo.db.problems.find(p => p.equipment_id === '${items[1].id}'))`);
   check(p && JSON.parse(p).notes === "Handle cracked" && JSON.parse(p).reason === "Other", "the report is sent with what they typed");
   check(/Other: Handle cracked/.test(text()), "the list shows what they typed");
+
+  // Optional words go with any reason
+  await click("#reportBtn"); await tap(items[0].uid, 200);
+  const nc = E("reasons().find(r => r.label === 'Not charging').id");
+  await click(`[data-reason="${nc}"]`); await type("CABLE FRAYED"); await click('[data-nk="SEND"]', 400);
+  check(E(`demo.db.problems.find(p => p.equipment_id === '${items[0].id}' && p.reason === 'Not charging').notes`) === "Cable frayed", "words typed for another reason are sent too");
   await click("#doneBtn", 150); E("endSummary(); S.check = null; S.screen = 'idle'; render()"); await sleep(30);
 
   // After returns

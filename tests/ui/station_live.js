@@ -37,13 +37,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check(E("reasons().length") === 4, "the station gets the company's problem reasons");
   E("endSession()"); await sleep(100);
   E(`handleTag('${badge}')`); await sleep(400); E("$('#reportBtn').click()"); await sleep(100); E(`handleTag('${tag}')`); await sleep(200);
-  E("$('.rbtn[data-reason]').click()");
+  E("$('.rbtn[data-reason]').click()"); await sleep(50); E("$('[data-nk=\"SEND\"]').click()");
   check(await until(() => psql(`select count(*) from equipment_problems p join equipment q on q.id = p.equipment_id where q.nfc_uid='${tag}' and p.reason='Damaged' and p.cleared_at is null`) === "1"),
     "reporting it damaged at the station is saved in the database");
   check(await until(() => /Problem reported/.test(text())), "station confirms the report");
   E(`handleTag('${tag}')`); await until(() => /Returned/.test(text()));
   E("$('#doneBtn').click()"); check(await until(() => /Any problems with what you returned/.test(text())), "after a return the station asks about problems");
-  E("$('#ckYes').click()"); await sleep(100); E("$('.ckchip[data-ck-reason]:nth-child(2)').click()"); await sleep(50); E("$('#ckSend').click()");
+  E("$('#ckYes').click()"); await sleep(100); E("$('.ckchip[data-ck-reason]:nth-child(2)').click()"); await sleep(50); E("$('[data-nk=\"SEND\"]').click()"); await sleep(50); E("$('#ckSend').click()");
   check(await until(() => psql(`select count(*) from equipment_problems p join equipment q on q.id = p.equipment_id where q.nfc_uid='${tag}' and p.cleared_at is null`) === "2")
         && await until(() => /Checked in/.test(text())), "reporting from the returns screen is saved, then the green Checked in screen", text());
   const jordan = psql("select badge_uid from employees where first_name='Jordan'");
