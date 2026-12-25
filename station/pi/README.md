@@ -132,6 +132,12 @@ The panel is portrait (1200 x 1920). `install.sh` turns a portrait DSI screen a 
 touch turns with it (real touches, `mouseEmulation="no"`, so lists scroll with a finger). Upside down? Rerun with `sudo SP_ROTATE=270 bash install.sh`. Unplug any HDMI monitor so the station opens on the
 touchscreen. The station keeps its 5:3 shape, so the 16:10 screen shows thin black bars top and bottom.
 
+Boot screen: `install.sh` installs a Plymouth theme (`splash/`, copied to `/usr/share/plymouth/themes/sonoranpoint`): Sonoran Point's
+light logo on the station's dark blue (#0e1622), turned the same way as the Screen step (logo-90/270/180.png). It also sets
+`disable_splash=1` in config.txt (no rainbow square) and adds `quiet splash loglevel=3 logo.nologo vt.global_cursor_default=0
+plymouth.ignore-serial-consoles` to cmdline.txt with `console=tty1` moved to tty3 (no boot text); the first run keeps
+`cmdline.txt.sp-backup`. Logo sideways or upside down while it boots? Tell us (it follows SP_ROTATE). `sudo SP_SPLASH=off ./install.sh` skips it.
+
 ## Clock battery (Pi 5)
 
 Offline taps are stamped with the Pi's clock. Without a battery, a Pi that lost power starts up at the time it was last shut

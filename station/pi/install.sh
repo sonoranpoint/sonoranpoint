@@ -20,7 +20,7 @@ command -v nmcli >/dev/null || { echo "This needs Raspberry Pi OS Bookworm or la
 
 step "Packages"
 apt-get update -q
-apt-get install -y -q i2c-tools python3-venv openssl curl unattended-upgrades wlr-randr
+apt-get install -y -q i2c-tools python3-venv openssl curl unattended-upgrades wlr-randr plymouth
 command -v chromium >/dev/null || command -v chromium-browser >/dev/null || apt-get install -y -q chromium || apt-get install -y -q chromium-browser
 CHROMIUM=$(command -v chromium || command -v chromium-browser)
 
@@ -115,6 +115,31 @@ if [ -n "$OUT" ] && [ -n "$ROT" ]; then
   ROTATE_CMD="wlr-randr --output $OUT --transform $ROT || true"
 else
   echo "  no portrait DSI screen found: left as it is"; ROTATE_CMD=":"
+fi
+
+step "Boot screen"
+# Our logo on the station's dark blue instead of the Raspberry Pi rainbow, logo and boot text. SP_SPLASH=off skips it.
+if [ "${SP_SPLASH:-on}" != off ] && [ -f splash/sonoranpoint.script ] && command -v plymouth-set-default-theme >/dev/null; then
+  TH=/usr/share/plymouth/themes/sonoranpoint; mkdir -p "$TH"
+  cp splash/sonoranpoint.plymouth splash/sonoranpoint.script "$TH/"
+  # The boot screen isn't turned by the desktop, so the logo is turned to match the station (same turn as the Screen step)
+  case "${ROT:-0}" in 90) L=logo-90.png ;; 270) L=logo-270.png ;; 180) L=logo-180.png ;; *) L=logo.png ;; esac
+  cp "splash/$L" "$TH/logo.png"
+  BOOT=/boot/firmware; [ -f "$BOOT/cmdline.txt" ] || BOOT=/boot
+  CMD="$BOOT/cmdline.txt"; CFG="$BOOT/config.txt"
+  if [ -f "$CMD" ]; then
+    [ -f "$CMD.sp-backup" ] || cp "$CMD" "$CMD.sp-backup"
+    LINE=$(head -n1 "$CMD" | sed 's/console=tty1/console=tty3/')
+    for w in quiet splash loglevel=3 logo.nologo vt.global_cursor_default=0 plymouth.ignore-serial-consoles; do
+      case " $LINE " in *" $w "*) ;; *) LINE="$LINE $w" ;; esac
+    done
+    printf '%s\n' "$LINE" > "$CMD"
+  fi
+  if [ -f "$CFG" ] && ! grep -q '^disable_splash=1' "$CFG"; then printf '\n[all]\ndisable_splash=1\n' >> "$CFG"; fi
+  echo "  setting the boot screen (this takes a minute)"
+  plymouth-set-default-theme -R sonoranpoint >/dev/null 2>&1 || { plymouth-set-default-theme sonoranpoint && update-initramfs -u >/dev/null 2>&1; } || echo "  couldn't set the boot screen; the Pi still starts normally"
+else
+  echo "  skipped"
 fi
 
 step "Start full screen at boot"

@@ -1,0 +1,14 @@
+# Station boot screen. install.sh copies the logo turned to match the screen (logo.png = already the right way up).
+Window.SetBackgroundTopColor(0.055, 0.086, 0.133);
+Window.SetBackgroundBottomColor(0.055, 0.086, 0.133);
+logo = Image("logo.png");
+w = Window.GetWidth();
+h = Window.GetHeight();
+fit = Math.Min((w * 0.55) / logo.GetWidth(), (h * 0.55) / logo.GetHeight());
+logo = logo.Scale(logo.GetWidth() * fit, logo.GetHeight() * fit);
+sprite = Sprite(logo);
+sprite.SetX(Window.GetX() + w / 2 - logo.GetWidth() / 2);
+sprite.SetY(Window.GetY() + h / 2 - logo.GetHeight() / 2);
+# Nothing else: no password prompts or messages are shown on a station.
+fun noop () { }
+Plymouth.SetDisplayNormalFunction(noop);

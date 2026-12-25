@@ -78,6 +78,9 @@ def build():
         shutil.copy(ROOT / "brand" / f, st / "brand" / f)
     shutil.copy(ROOT / "station" / "pi" / "station_updater.py", st / "station_updater.py")
     if PUBLIC_KEY.exists(): shutil.copy(PUBLIC_KEY, st / "release_key.pub")
+    splash = sorted(p.name for p in (ROOT / "station" / "pi" / "splash").iterdir() if p.is_file())   # boot screen (install.zip only)
+    (st / "splash").mkdir()
+    for f in splash: shutil.copy(ROOT / "station" / "pi" / "splash" / f, st / "splash" / f)
     # The release stations download: just the app (index.html + brand/), zipped with fixed dates.
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -97,7 +100,7 @@ def build():
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         files = ["index.html", "station_updater.py", "wifi_helper.py", "nfc_reader.py", "install.sh", "README.md"] + (["release_key.pub"] if (st / "release_key.pub").exists() else [])
-        for rel in files + [f"brand/{f}" for f in brand]:
+        for rel in files + [f"brand/{f}" for f in brand] + [f"splash/{f}" for f in splash]:
             info = zipfile.ZipInfo(rel, date_time=(2026, 1, 1, 0, 0, 0)); info.external_attr = (0o755 if rel.endswith(".sh") else 0o644) << 16
             z.writestr(info, (st / rel).read_bytes(), zipfile.ZIP_DEFLATED)
     (rel_dir / "install.zip").write_bytes(buf.getvalue())

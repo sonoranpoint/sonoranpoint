@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Sonoran Point
+Description=Station boot screen: the logo on the station's dark blue, no boot text
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/sonoranpoint
+ScriptFile=/usr/share/plymouth/themes/sonoranpoint/sonoranpoint.script
