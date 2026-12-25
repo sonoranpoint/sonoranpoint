@@ -38,7 +38,7 @@ See README.md for the full product description.
   GitHub secret (PEM, via openssl). The public half is `station/pi/release_key.pub` (installed on Pis at /opt/sp-station/release_key.pub);
   with it present the updater refuses unsigned/badly signed releases, and CI fails if the secret is missing or doesn't match.
 - First real station built and working (2026-12-11: Pi + PN532 over I2C + I2S amp; installer ran on current Pi OS, which needed gpiod and
-  quiet raspi-config calls). Pin map in `station/pi/README.md`. 10" Touch Display 2 still to fit. New Pis: `station/pi/install.sh`, published by
+  quiet raspi-config calls). Pin map in `station/pi/README.md`. 10" Touch Display 2 fitted and working (2026-12-24: landscape, boot logo, no-desktop session confirmed by Dez). New Pis: `station/pi/install.sh`, published by
   the build as `app.sonoranpoint.com/station-release/install.zip` (app + updater + key, Wi-Fi helper, NFC service, kiosk autostart via
   labwc `station-kiosk` with `--autoplay-policy=no-user-gesture-required`, no screen blanking, unattended-upgrades). Rerun it to update the Pi programs.
 - Sounds (`beep`): on unless `S.saved.sound === false`; Admin menu › Station "Sounds" row (Test plays ok/ret/bad even when off, Turn off/on).
@@ -59,8 +59,8 @@ See README.md for the full product description.
   (`scrollerOf`, `DRAG_PX` 10; the click ending a drag is swallowed). Scrolling keeps a visit / the Admin menu open (session.last, staff.at).
 - Boot screen: `station/pi/splash/` (Plymouth script theme `sonoranpoint` + logo turned 0/90/180/270), shipped in install.zip only
   (`deploy/build.py` `splash`), installed by install.sh step "Boot screen" (config.txt `disable_splash=1`, quiet cmdline, console on tty3,
-  `plymouth-set-default-theme -R`). Logo turn follows the Screen step's ROT (PIL rotate(90) = counter-clockwise for transform 90; not yet
-  checked on hardware). SP_SPLASH=off skips it.
+  `plymouth-set-default-theme -R`). Logo turn follows the Screen step's ROT (PIL rotate(90) = counter-clockwise for transform 90; checked
+  on the first unit 2026-12-24). SP_SPLASH=off skips it.
   The Pi boots into its own session `sp-station` (lightdm autologin-session; `labwc -C /etc/sp-station/labwc`, autostart = rotate +
   `swaybg` boot logo + station-kiosk), so the Pi desktop never shows. `SP_DESKTOP=on` restores the normal desktop session.
 
