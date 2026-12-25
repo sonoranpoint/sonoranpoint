@@ -2679,6 +2679,44 @@ async function staffPrimary() {
   }
 }
 
+/* Drag to scroll. A finger normally scrolls lists by itself, but some screens hand touches to the browser as mouse
+   presses (and a mouse never scrolls by dragging), so lists also scroll when dragged. A drag past DRAG_PX is a scroll,
+   not a tap: the click at the end of it is swallowed so nothing gets pressed by accident. */
+const DRAG_PX = 10;
+const scrollerOf = (el) => {
+  for (; el && el.nodeType === 1 && el !== document.body; el = el.parentElement) {
+    const oy = getComputedStyle(el).overflowY;
+    if ((oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight + 1) return el;
+  }
+  return null;
+};
+(() => {
+  let d = null;
+  document.addEventListener("pointerdown", (e) => {
+    d = null;
+    if (e.pointerType === "touch" || e.button > 0 || e.target.closest?.("input, textarea, select")) return;
+    const sc = scrollerOf(e.target); if (sc) d = { sc, y: e.clientY, top: sc.scrollTop, moved: false };
+  }, true);
+  document.addEventListener("pointermove", (e) => {
+    if (!d) return; const dy = e.clientY - d.y;
+    if (!d.moved && Math.abs(dy) < DRAG_PX) return;
+    d.moved = true; d.sc.scrollTop = d.top - dy; e.preventDefault();
+    if (S.session) S.session.last = Date.now(); if (S.staff) S.staff.at = Date.now(); wake();   // scrolling counts as using the screen
+  }, true);
+  const end = () => {
+    if (d?.moved) {
+      const stop = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+      window.addEventListener("click", stop, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener("click", stop, true), 80);
+    }
+    d = null;
+  };
+  document.addEventListener("pointerup", end, true);
+  document.addEventListener("pointercancel", () => { d = null; }, true);
+  // a finger scrolling a list the normal way also counts as using the screen
+  document.addEventListener("scroll", () => { if (S.session) S.session.last = Date.now(); if (S.staff) S.staff.at = Date.now(); }, true);
+})();
+
 /* ----- Screens ----- */
 const TILE_ICO = { out: "M5 12h14M13 6l6 6-6 6", guest: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0", plus: "M12 5v14M5 12h14",
   person: "M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20a7 7 0 0 1 14 0M19 8v6M16 11h6",

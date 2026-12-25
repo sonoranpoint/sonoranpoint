@@ -129,7 +129,7 @@ with a Y jumper. The amplifier's GND can be any free GND (14 and 39 both work).
 
 The panel is portrait (1200 x 1920). `install.sh` turns a portrait DSI screen a quarter turn at boot (`wlr-randr --output DSI-n
 --transform 90` at the top of `station-kiosk`) and ties touch to it (`<touch mapToOutput="DSI-n"/>` in `~/.config/labwc/rc.xml`), so
-touch turns with it. Upside down? Rerun with `sudo SP_ROTATE=270 bash install.sh`. Unplug any HDMI monitor so the station opens on the
+touch turns with it (real touches, `mouseEmulation="no"`, so lists scroll with a finger). Upside down? Rerun with `sudo SP_ROTATE=270 bash install.sh`. Unplug any HDMI monitor so the station opens on the
 touchscreen. The station keeps its 5:3 shape, so the 16:10 screen shows thin black bars top and bottom.
 
 ## Clock battery (Pi 5)

@@ -76,6 +76,20 @@ const ALEX = "04BA00000001", PRIYA = "04BA0000000C";
   E("S.saved.readerAt = 'nonsense'; renderMain()");
   check(!!doc.querySelector("#screen .reader.at-below"), "an unknown value falls back to below");
 
+  // Drag to scroll (touches that arrive as mouse presses, or a mouse)
+  const box = doc.createElement("div"); box.style.overflowY = "auto"; box.innerHTML = "<button id='inList'>Row</button>"; doc.querySelector("#screen").append(box);
+  Object.defineProperty(box, "scrollHeight", { value: 900 }); Object.defineProperty(box, "clientHeight", { value: 300 });
+  let top = 0; Object.defineProperty(box, "scrollTop", { get: () => top, set: (v) => { top = v; } });
+  let pressed = 0; doc.querySelector("#inList").addEventListener("click", () => pressed++);
+  const ptr = (type, y, el = doc.querySelector("#inList")) => { const ev = new dom.window.MouseEvent(type, { bubbles: true, cancelable: true, clientY: y, button: 0 });
+    Object.defineProperty(ev, "pointerType", { value: "mouse" }); el.dispatchEvent(ev); };
+  ptr("pointerdown", 400); ptr("pointermove", 395); check(top === 0, "a small wobble isn't a scroll");
+  ptr("pointermove", 320); check(top === 80, "dragging up scrolls the list down");
+  ptr("pointerup", 320); doc.querySelector("#inList").click(); await sleep(100);
+  check(pressed === 0, "the drag doesn't press the row it started on");
+  ptr("pointerdown", 300); ptr("pointerup", 300); doc.querySelector("#inList").click();
+  check(pressed === 1, "a plain tap still presses it");
+  box.remove();
   check(!errors.length, "no script errors " + errors.join("; "));
   process.exit();
 })();

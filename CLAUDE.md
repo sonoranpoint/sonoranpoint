@@ -54,6 +54,9 @@ See README.md for the full product description.
   the screen: ok green / ret blue / warn amber / bad red, `FLASH_MS` 1.8 s, bad 4 s, a touch closes it (`endFlash`; cleared on start/end of a visit).
   Admin menu tiles via `tilesHtml([...])` (up to 6 in 3 columns, 7+ in 4, the last tile spans any gap so it always fits one screen) of
   `tileHtml(act, title, sub, icon, tint, primary)` + `TILE_ICO`. Tests: station17.
+  Touch scrolling: lists (`.fit`, `touch-action: pan-y`) scroll with a finger; `install.sh` ties touch to the DSI screen with
+  `mouseEmulation="no"` so the browser gets real touches. Fallback in the page for touches that arrive as mouse presses: drag to scroll
+  (`scrollerOf`, `DRAG_PX` 10; the click ending a drag is swallowed). Scrolling keeps a visit / the Admin menu open (session.last, staff.at).
 
 ## Contracts
 - A company's work is split into contracts (customer's own word: `terminology.contract`), a tree in `public.contracts`.

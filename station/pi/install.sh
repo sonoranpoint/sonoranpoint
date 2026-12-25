@@ -108,10 +108,10 @@ done
 if [ -n "$OUT" ] && [ -n "$ROT" ]; then
   echo "  $OUT ($MODE): turning it $ROT degrees"
   RCX="$KHOME/.config/labwc/rc.xml"; mkdir -p "$KHOME/.config/labwc"
-  # Touch follows the screen's turn when it's tied to that screen
-  if [ ! -s "$RCX" ]; then printf '<?xml version="1.0"?>\n<labwc_config>\n  <touch mapToOutput="%s" mouseEmulation="yes"/>\n</labwc_config>\n' "$OUT" > "$RCX"
-  elif grep -q '<touch ' "$RCX"; then sed -i "s|<touch [^>]*/>|<touch mapToOutput=\"$OUT\" mouseEmulation=\"yes\"/>|" "$RCX"
-  else sed -i "s|</labwc_config>|  <touch mapToOutput=\"$OUT\" mouseEmulation=\"yes\"/>\n</labwc_config>|" "$RCX"; fi
+  # Touch follows the screen's turn when it's tied to that screen; real touches (not mouse emulation) so lists scroll with a finger
+  if [ ! -s "$RCX" ]; then printf '<?xml version="1.0"?>\n<labwc_config>\n  <touch mapToOutput="%s" mouseEmulation="no"/>\n</labwc_config>\n' "$OUT" > "$RCX"
+  elif grep -q '<touch ' "$RCX"; then sed -i "s|<touch [^>]*/>|<touch mapToOutput=\"$OUT\" mouseEmulation=\"no\"/>|" "$RCX"
+  else sed -i "s|</labwc_config>|  <touch mapToOutput=\"$OUT\" mouseEmulation=\"no\"/>\n</labwc_config>|" "$RCX"; fi
   ROTATE_CMD="wlr-randr --output $OUT --transform $ROT || true"
 else
   echo "  no portrait DSI screen found: left as it is"; ROTATE_CMD=":"
